@@ -34,3 +34,27 @@ jobs:
           INVOICE_TEST_DB_USERNAME: postgres
           INVOICE_TEST_DB_PASSWORD: disposable-ci-password
         run: ./mvnw -B -ntp clean verify -Ppgtest
+      - name: Verify the schema and repeatable extraction migration
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: disposable-ci-password
+          PGDATABASE: invoice_upgrade_ci
+        run: |
+          createdb invoice_upgrade_ci
+          psql -X -v ON_ERROR_STOP=1 -f docs/sql/invoice-process-bootstrap-schema.sql
+          # This disposable database represents the schema immediately before this release.
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER TABLE upload_batches DROP COLUMN automatic_extraction;
+          INSERT INTO app_users (email, display_name, password_hash, role, enabled, token_version, created_at, updated_at)
+          VALUES ('vendor@example.invalid', 'CI vendor', 'unused', 'VENDOR', true, 0, now(), now());
+          INSERT INTO upload_batches (owner_user_id, source, status, accepted_count, rejected_count, rejections,
+                                      created_at, free_tier_consent, free_tier_consent_at)
+          VALUES (1, 'LOCAL', 'CLOSED', 0, 0, '[]', now(), false, null),
+                 (1, 'LOCAL', 'CLOSED', 0, 0, '[]', now(), true, now());
+          SQL
+          psql -X -v ON_ERROR_STOP=1 -f docs/sql/automatic-extraction.sql
+          psql -X -v ON_ERROR_STOP=1 -f docs/sql/automatic-extraction.sql
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM upload_batches WHERE automatic_extraction = free_tier_consent')" = 2
+      - name: Build the Render image without publishing
+        run: docker build --tag invoice-process:ci .

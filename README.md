@@ -1,58 +1,130 @@
 # Invoice Process
 
-Java 8 API built with Spring Boot 2.7.18, PostgreSQL, JWT bearer authentication and Gemini. The browser supplies PDF bytes. The server stores private originals, queues extraction, validates results and tracks human decisions. The React app lives separately.
+A Spring Boot API for processing invoice PDFs in batches. Vendors upload files, reviewers correct extracted fields, and administrators make decisions against a specific saved version. The original PDF stays available throughout the review.
 
-**Before uploading real invoices**, check the client's data processing agreement and [Google's terms](https://ai.google.dev/gemini-api/terms). Google instructs users of unpaid services to keep personal, confidential and sensitive data out of those services. Use synthetic or properly redacted PDFs for a free-tier demo. A configured Gemini key starts sending eligible PDFs automatically, including waiting jobs.
+[API reference](docs/openapi.yaml) · [Postman collection](postman/Invoice-Process.postman_collection.json) · [Google Drive and OneDrive](docs/PROVIDER_SETUP_GOOGLE_DRIVE_ONEDRIVE.md) · [Render and Neon deployment](docs/RENDER_DEPLOYMENT.md)
 
-## Start here
+| Component | Implementation |
+| --- | --- |
+| Application | Java 8 language and API target, Spring Boot 2.7.18, Spring Security |
+| Authentication | JWT bearer tokens, 30-minute lifetime, role and record-level access checks |
+| Database | PostgreSQL with Spring Data JPA, version snapshots and a persistent job queue |
+| Extraction | Gemini with structured JSON output and server-side validation |
+| Documents | Private local folder for development, private S3-compatible storage on Render |
 
-- **Existing deployment** — follow [Render and Neon](docs/RENDER_DEPLOYMENT.md). Apply the additive migration before deploying this code.
-- **New local database** — use JDK 17 to compile with Java 8 APIs and bytecode, PostgreSQL and the included Maven wrapper. The server listens on 127.0.0.1 port 8088 by default.
-- **API** — import [OpenAPI](docs/openapi.yaml) or use the local Postman collection with disposable test accounts. [Cloud storage](docs/PROVIDER_SETUP_GOOGLE_DRIVE_ONEDRIVE.md) covers both pickers.
+## How an invoice moves through the system
 
-For a fresh local setup, configure PostgreSQL authentication for your user. Run these commands from the project root.
+```mermaid
+flowchart LR
+    A[Vendor uploads PDF] --> B[Queued]
+    B --> C[Processing]
+    C -->|Temporary failure or quota wait| B
+    C -->|Extracted fields saved as V1| D[Needs review]
+    C -->|Permanent failure| F[Failed]
+    F -->|Admin requeues| B
+    D -->|Reviewer submits version| E[Pending approval]
+    E -->|Send back| D
+    E --> G[Approved]
+    E --> H[Rejected]
+```
+
+- **Vendor** creates a batch from one source and can view their own uploads and progress.
+- **Admin** assigns an eligible reviewer by category. This can happen while extraction is still running. Once a version is submitted, the admin compares it with the PDF and approves, rejects or returns it with an optional note.
+- **Reviewer** sees assigned invoices. Each edit that changes data creates a new version. An unchanged save preserves the current version. A stale edit returns HTTP 409 so the reviewer can reload before saving.
+
+The React client lives separately. For cloud uploads it opens the provider picker and sends the selected PDF bytes to the API. Provider access tokens stay in the browser.
+
+## Run locally
+
+Use JDK 17 to compile against Java 8 APIs, PostgreSQL with `psql` and the included Maven wrapper. On Windows replace `./mvnw` with `mvnw.cmd`.
+
+### 1. Create a development database
+
+Run the following from the project root for a **new local installation**. For an existing deployment, follow the [upgrade guide](docs/RENDER_DEPLOYMENT.md).
 
 ```sh
 createdb -h localhost -U postgres invoice_process_local_demo_db
 psql -X -v ON_ERROR_STOP=1 -h localhost -U postgres -d invoice_process_local_demo_db -f docs/sql/invoice-process-bootstrap-schema.sql
+```
+
+### 2. Configure the process
+
+Use your IDE's run configuration or your shell. [The environment example](.env.example) lists variable names. Spring does not load a local `.env` file automatically.
+
+| Setting | Local behavior |
+| --- | --- |
+| `INVOICE_DB_USERNAME`, `INVOICE_DB_PASSWORD` | Supply the credentials for the local database. The default user is `postgres`. |
+| `INVOICE_BOOTSTRAP_ADMIN_EMAIL`, `INVOICE_BOOTSTRAP_ADMIN_PASSWORD` | Set once to create the first admin. Use at least 12 characters within 72 UTF-8 bytes. Remove both after the first successful login. |
+| `INVOICE_JWT_SECRET` | Local development generates a temporary signing key if omitted. A restart then invalidates existing tokens. |
+| `GEMINI_API_KEY` | Leave unset to test intake without sending documents. Adding the key starts eligible jobs, including any backlog. |
+| `INVOICE_CORS_ALLOWED_ORIGINS` | Supply exact browser origins when React runs on another origin. |
+
+Keep keys, passwords, database exports and client PDFs out of Git. Review [Google's data terms](https://ai.google.dev/gemini-api/terms) and the client's agreement before enabling extraction. Use synthetic or fully redacted files for unpaid Gemini services.
+
+### 3. Start the API
+
+```sh
 ./mvnw test
 ./mvnw spring-boot:run
 ```
 
-On Windows use `mvnw.cmd`. Supply process environment variables in your IDE, shell or hosting service. Spring does not load a local `.env` file. See [.env.example](.env.example) for names. Set `INVOICE_DB_USERNAME` and `INVOICE_DB_PASSWORD` as needed. For a new installation set `INVOICE_BOOTSTRAP_ADMIN_EMAIL` and `INVOICE_BOOTSTRAP_ADMIN_PASSWORD` once, then remove both. Use 12 or more characters within 72 UTF-8 bytes. Local demo uses a temporary JWT secret unless you provide one.
+From another terminal, run `curl -fsS http://127.0.0.1:8088/api/health`. Expect `{"status":"UP"}`. This checks the web server. Test database access by signing in and opening the intake board.
 
-## Follow one invoice
+## API walkthrough
 
-1. **Admin** creates vendor and reviewer accounts, defines categories and assigns permitted categories to each reviewer.
-2. **Vendor** signs in at `POST /api/auth/login` and sends `Authorization: Bearer <accessToken>` on subsequent calls. Create a batch with `POST /api/batches` and `{"source":"LOCAL","label":"December"}`. Optionally include an active `defaultCategoryCode`.
-3. Upload each PDF to `POST /api/batches/{id}/files` as multipart field `file`. Send sequentially to preserve selection order. Each batch accepts up to 100 PDFs of up to 10 MB each. A 202 response means the PDF and queue entry were saved. Close the batch with `POST /api/batches/{id}/close` and follow progress at `GET /api/batches/{id}`. The worker can start before the batch closes.
-4. **Admin** opens `GET /api/admin/intake`, sets a category if needed and posts `{"invoiceIds":[42],"reviewerId":7}` to `/api/admin/assignments`. IDs here identify assignments. Extraction requires no IDs.
-5. **Reviewer** opens the original at `GET /api/invoices/{id}/document` and the latest data at `GET /api/invoices/{id}`. Gemini's extraction is V1. A full `PUT /api/invoices/{id}` with the current `baseVersion` creates a snapshot for each actual change. A stale save returns 409. Review the history under `/versions` and submit with `POST /api/invoices/{id}/submit` and `{"version":2}`.
-6. **Admin** compares the original PDF and submitted data. Use `/approve` or `/reject` with the submitted version, or `/send-back` to return it to the reviewer. All three accept an optional `reason`. Reopening a decision or requeuing a failure still needs a reason.
+Sign in with `POST /api/auth/login`. Send the returned token as `Authorization: Bearer <accessToken>` on authenticated requests. Create vendor and reviewer accounts and configure reviewer categories as an admin before trying the full workflow.
 
-## How the queue works
+| Step | Request | Expected result |
+| --- | --- | --- |
+| Create batch | `POST /api/batches` with `{"source":"LOCAL","label":"December"}` | HTTP 201 and the batch ID. Other sources are `GOOGLE_DRIVE` and `ONEDRIVE`. |
+| Add a PDF | `POST /api/batches/{id}/files` with multipart field `file` | HTTP 202 when stored and queued. Send files sequentially to preserve selection order. |
+| Close and track | `POST /api/batches/{id}/close`, then `GET /api/batches/{id}` | Closing prevents new uploads. Extraction can start before closing. |
+| Assign | `GET /api/admin/intake`, then `POST /api/admin/assignments` with `{"invoiceIds":[42],"reviewerId":7}` | Reviewer assigned when the category matches. Extraction requires no manual ID list. |
+| Review | `GET /api/invoices/{id}` and `GET /api/invoices/{id}/document` | Current fields and the original PDF. |
+| Correct | `PUT /api/invoices/{id}` with `baseVersion`, corrected fields and all line items | A changed invoice creates a new snapshot in `GET /api/invoices/{id}/versions`. |
+| Submit | `POST /api/invoices/{id}/submit` with `{"version":2}` | The submitted version awaits an admin decision. |
+| Decide | `POST /api/invoices/{id}/approve`, `/reject` or `/send-back` | Approval and rejection require the submitted version. Reopening or requeuing requires a reason. |
 
-`BatchIntakeService` saves an invoice and extraction job together. `ExtractionWorker` asks `ExtractionJobService` for the oldest ready job by acceptance time and ID. A PostgreSQL row lock prevents double claims. `GeminiQuotaGuard` records a reservation under a shared lock. The database transaction ends before the network call. `ExtractionOutcomeService` saves the result or a retry.
+Each batch accepts up to **100 PDFs**, up to **10 MB per file**. Use `GET /api/cloud-sources` to check picker configuration. The [provider guide](docs/PROVIDER_SETUP_GOOGLE_DRIVE_ONEDRIVE.md) covers OAuth registration, browser settings and troubleshooting.
 
-- Configure `GEMINI_API_KEY`. The model defaults to `gemini-3.5-flash-lite`. Set `GEMINI_LIMIT_RPM` to your [AI Studio limit](https://ai.google.dev/gemini-api/docs/rate-limits). The default of 10 is an example. The application cannot infer your quota or billing status.
-- At 10 RPM, starts are spaced at least six seconds apart. A single worker processes one PDF at a time. Budget about ten minutes or longer for 100 files. Model latency, other users of the project, quota pauses and service sleep can extend that time.
-- Optional `GEMINI_LIMIT_TPM` and `GEMINI_LIMIT_RPD` set local token and daily budgets. With either omitted, Google enforces that limit. HTTP 429 defers work without spending the invoice retry allowance. Daily pauses reset at midnight Pacific time. Transient failures retry with backoff. Interrupted claims recover after ten minutes while the service is running.
-- New clients omit `freeTierProcessingConsent`. Explicit false from an older client holds the batch. The server preserves previous opt-outs and records no invented consent time. Use `automaticExtraction` for the actual processing policy. Legacy empty ID arrays remain for compatibility.
-- For a stuck job inspect `GET /api/admin/queue/status` as admin. Check `workerState`, `idleReason`, `resumeAt`, `lastExtractionError` and the batch policy. A missing API key leaves jobs queued.
+## Queue and rate limits
 
-## Tests
+The worker claims the oldest eligible job by acceptance time and invoice ID. PostgreSQL locks the job and records the quota reservation in a short transaction. The transaction finishes before Gemini receives the PDF. A separate transaction saves the result or schedules a retry.
 
-`./mvnw test` runs the offline suite. For the full suite create a **disposable** PostgreSQL database at localhost port 5432 named `Actify-Internship-Invoice-Process_test_db`. Set `INVOICE_TEST_DB_USERNAME` and `INVOICE_TEST_DB_PASSWORD` and run `./mvnw clean package -Ppgtest`. The test profile can change its own schema. It uses synthetic documents, a mocked extractor and local temporary storage. The bulk test advances a simulated clock.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model used for PDF extraction |
+| `GEMINI_LIMIT_RPM` | `10` | Maximum request starts per minute. Set this to the [current project limit](https://ai.google.dev/gemini-api/docs/rate-limits). |
+| `GEMINI_LIMIT_TPM`, `GEMINI_LIMIT_RPD` | Unset | Optional local limits for tokens per minute and requests per day. Google still enforces provider limits. |
 
-## Where to read the code
+At 10 RPM, calls start at least six seconds apart. Allow about ten minutes or longer for 100 files. Provider latency, retries and Render Free sleep can extend this. Queued rows survive a restart. An interrupted job can require a second provider call after recovery.
 
-Start with `BatchController` and `BatchIntakeService`. Follow one invoice through the queue classes above, then read `ReviewAssignmentService`, `InvoiceEditService`, `ReviewService` and `ApprovalService`. For a working example, see `BulkExtractionPgIntegrationTest` and `ReviewApprovalPgIntegrationTest`.
+### When a batch is waiting
 
-| Files | What to look for |
+1. Check `GET /api/admin/queue/status` as an admin. Read `workerState`, `idleReason`, `resumeAt` and `lastExtractionError`.
+2. Check `automaticExtraction` on the batch. New clients omit the legacy `freeTierProcessingConsent` field. An explicit false still places a batch on hold. The upgrade preserves historical opt-outs.
+3. A 429 response defers work without spending the invoice retry allowance. A daily quota pause resets at midnight Pacific time. The worker recovers stale claims after ten minutes while the service is running.
+
+## Tests and deployment
+
+`./mvnw test` runs the offline suite. For integration tests create a **disposable** database named `Actify-Internship-Invoice-Process_test_db` on localhost port 5432. Set `INVOICE_TEST_DB_USERNAME` and `INVOICE_TEST_DB_PASSWORD` and run the following.
+
+```sh
+./mvnw clean verify -Ppgtest
+docker build -t invoice-process:local .
+```
+
+The PostgreSQL tests use generated PDFs, a mocked extractor and temporary document storage. The bulk test advances a simulated clock. The [CI workflow](.github/workflows/backend.yml) also checks the SQL upgrade and builds the Docker image.
+
+For deployment, follow [Render and Neon](docs/RENDER_DEPLOYMENT.md). The [bootstrap schema](docs/sql/invoice-process-bootstrap-schema.sql) is for empty databases. Existing workflow databases use [automatic-extraction.sql](docs/sql/automatic-extraction.sql). Keep both the database and the original PDFs recoverable.
+
+## Code guide
+
+| Start here | Responsibility |
 | --- | --- |
-| `src/main/resources/application*.properties` | Default settings and the local and Render overrides |
-| `src/main/resources/prompts/invoice-extraction.txt` and `invoice-schema.json` | The instructions and JSON fields sent with each PDF |
-| `docs/openapi.yaml` and `postman/` | HTTP contracts and sample requests. Keep tokens in a private local environment. |
-| `docs/sql/` | Pick the correct script for a new database or an upgrade using the deployment guide |
-| `pom.xml`, `mvnw`, `mvnw.cmd` and `.mvn/` | Build dependencies, Java 8 target and Maven launcher files |
-| `.github/workflows/backend.yml` and `Dockerfile` | CI runs tests with disposable PostgreSQL. Render builds the application image. |
+| [BatchIntakeService](src/main/java/com/actify/invoice/intake/BatchIntakeService.java) | Upload validation, duplicate checks, storage and queue creation |
+| [ExtractionWorker](src/main/java/com/actify/invoice/queue/ExtractionWorker.java) and [GeminiQuotaGuard](src/main/java/com/actify/invoice/quota/GeminiQuotaGuard.java) | Job processing, quota checks and retries |
+| [GeminiInvoiceExtractor](src/main/java/com/actify/invoice/llm/GeminiInvoiceExtractor.java) and [prompts](src/main/resources/prompts) | PDF requests, extraction instructions and structured response schema |
+| [Review services](src/main/java/com/actify/invoice/review) and [versioning](src/main/java/com/actify/invoice/versioning) | Assignment, snapshots, submission and decisions |
+| [Security](src/main/java/com/actify/invoice/security) | Bearer token validation, route rules and invoice access |
+| [Integration tests](src/test/java/com/actify/invoice/pgtest) | Executable examples of bulk uploads, corrections and approvals |
