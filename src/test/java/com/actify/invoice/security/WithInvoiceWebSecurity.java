@@ -9,18 +9,12 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/**
- * For @WebMvcTest classes: loads the REAL security configuration (filter chain, Bearer JWT filter,
- * access policy) with a fixed test-only signing key. A @WebMvcTest does not pick these up by itself.
- *
- * The test class still declares @MockBean AppUserRepository and @MockBean InvoiceRepository
- * (no database in these tests) - see TestLogins for creating Bearer tokens.
- */
+/** Loads the application's security filters and a temporary signing key for MVC tests. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 @Import({SecurityConfig.class, JwtTokenService.class, CurrentUserService.class,
         InvoiceAccessPolicy.class})
-@TestPropertySource(properties = "invoice.jwt.secret=" + TestLogins.TEST_SECRET)
+@TestPropertySource(properties = "invoice.jwt.secret=#{T(com.actify.invoice.security.TestLogins).TEST_SECRET}")
 public @interface WithInvoiceWebSecurity {
 }

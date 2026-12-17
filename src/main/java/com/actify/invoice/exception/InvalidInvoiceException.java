@@ -1,6 +1,6 @@
 package com.actify.invoice.exception;
 
-/** The uploaded file itself is unacceptable (empty, not a PDF, too large...). Maps to HTTP 400. */
+/** Rejects an upload that fails the file checks before it reaches the extraction queue. */
 public class InvalidInvoiceException extends RuntimeException {
 
     public InvalidInvoiceException(String message) {

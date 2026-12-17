@@ -34,12 +34,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * ADMIN work routing (ADMIN-only URLs):
- *  - which categories each reviewer handles (reviewer_categories: data, not hard-coded names);
- *  - the category of an invoice;
- *  - assigning invoices to a reviewer, one or many at once. A reviewer may only receive invoices of a category
- *    they handle. Reviewers do not claim work themselves in this version.
- * Assigning is not a status change, so it writes no workflow event; the assignment is visible on the invoice.
+ * Checks the reviewer's categories before assigning work. An assignment creates an audit event
+ * even when the invoice status stays the same.
  */
 @Service
 public class ReviewAssignmentService {

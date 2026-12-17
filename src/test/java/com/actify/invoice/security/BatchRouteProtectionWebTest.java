@@ -32,7 +32,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Batch upload and category routes: who may call them, and the 202/422 contract of a single file upload. */
+/**
+ * Checks role access to batch and category routes and the response codes for accepted and invalid
+ * uploads.
+ */
 @WebMvcTest(controllers = {BatchController.class, CategoryController.class, CloudSourceController.class})
 @WithInvoiceWebSecurity
 class BatchRouteProtectionWebTest {

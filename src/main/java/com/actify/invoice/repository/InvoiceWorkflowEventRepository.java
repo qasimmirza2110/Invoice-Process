@@ -5,7 +5,7 @@ import org.springframework.data.repository.Repository;
 
 import java.util.List;
 
-/** Append-only: only save and reads, no update or delete anywhere in the application. */
+/** Appends workflow events and reads the history used to explain a decision. */
 public interface InvoiceWorkflowEventRepository extends Repository<InvoiceWorkflowEvent, Long> {
 
     InvoiceWorkflowEvent save(InvoiceWorkflowEvent event);

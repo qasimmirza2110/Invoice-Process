@@ -16,7 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Proves the guard fails closed. No database: the DataSource is a Mockito mock. Runs in the normal test suite. */
+/** Uses a mock datasource to check that missing or unexpected database details prevent a test run. */
 class PgTestDatabaseGuardTest {
 
     private static final String TEST_URL = "jdbc:postgresql://localhost:5432/" + PgTestDatabaseGuard.TEST_DATABASE;

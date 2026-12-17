@@ -1,6 +1,8 @@
 package com.actify.invoice.exception;
 
-/** The user change is not allowed in the current state (duplicate email, last admin...). Maps to HTTP 409. */
+/**
+ * Reports account changes that conflict with existing users or would remove the last active admin.
+ */
 public class UserConflictException extends RuntimeException {
 
     public UserConflictException(String message) {

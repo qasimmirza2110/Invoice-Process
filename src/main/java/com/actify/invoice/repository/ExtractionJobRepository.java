@@ -9,52 +9,45 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * The extraction queue: one ExtractionJob row per queued invoice. The native queries below are written for
- * PostgreSQL (FOR UPDATE ... SKIP LOCKED) and are the only way a worker claims work.
+ * Uses PostgreSQL row locks to claim ready jobs in order. A second worker skips rows that another
+ * worker already holds.
  */
 public interface ExtractionJobRepository extends JpaRepository<ExtractionJob, Long> {
 
-    /**
-     * The heart of the queue. In ONE short transaction (see ExtractionJobService.claimNext):
-     *  - only QUEUED invoices whose back-off time has passed are eligible;
-     *  - only invoices of a batch whose uploader gave the explicit free-tier consent (upload_batches.free_tier_consent):
-     *    legacy invoices (no batch), uploads without consent and batches older than the consent column are never
-     *    returned, so they can never reach Gemini;
-     *  - oldest first: (queued_at, invoice_id) - the id breaks ties deterministically (FIFO start order);
-     *  - FOR UPDATE locks the chosen job row; SKIP LOCKED makes a second worker skip it instead of waiting,
-     *    so two workers can never claim the same job (PostgreSQL docs: "queue-like tables").
-     */
+    /** Oldest ready job first. A row lock prevents concurrent workers from claiming the same invoice. */
     @Query(value = "select j.invoice_id from extraction_jobs j join invoices i on i.id = j.invoice_id "
             + "join upload_batches b on b.id = i.batch_id "
-            + "where i.status = 'QUEUED' and j.next_attempt_at <= :now and b.free_tier_consent = true "
+            + "where i.status = 'QUEUED' and j.next_attempt_at <= :now and b.automatic_extraction = true "
             + "order by j.queued_at, j.invoice_id limit 1 for update of j skip locked", nativeQuery = true)
-    List<Long> lockNextFreeTierEligible(@Param("now") LocalDateTime now);
+    List<Long> lockNextEligible(@Param("now") LocalDateTime now);
 
-    /** How many jobs lockNextFreeTierEligible could pick right now (no lock; for the admin queue status). */
+    /** How many jobs lockNextEligible could pick right now (no lock; for the admin queue status). */
     @Query(value = "select count(*) from extraction_jobs j join invoices i on i.id = j.invoice_id "
             + "join upload_batches b on b.id = i.batch_id "
-            + "where i.status = 'QUEUED' and j.next_attempt_at <= :now and b.free_tier_consent = true", nativeQuery = true)
-    long countFreeTierEligible(@Param("now") LocalDateTime now);
+            + "where i.status = 'QUEUED' and j.next_attempt_at <= :now and b.automatic_extraction = true", nativeQuery = true)
+    long countEligible(@Param("now") LocalDateTime now);
 
-    /** QUEUED consented invoices whose next attempt lies in the future (retry back-off or a 429 / daily-quota deferral). */
+    /** Active QUEUED invoices whose next attempt lies in the future (retry back-off or a 429 / daily-quota deferral). */
     @Query(value = "select count(*) from extraction_jobs j join invoices i on i.id = j.invoice_id "
             + "join upload_batches b on b.id = i.batch_id "
-            + "where i.status = 'QUEUED' and j.next_attempt_at > :now and b.free_tier_consent = true", nativeQuery = true)
-    long countFreeTierDeferred(@Param("now") LocalDateTime now);
+            + "where i.status = 'QUEUED' and j.next_attempt_at > :now and b.automatic_extraction = true", nativeQuery = true)
+    long countDeferred(@Param("now") LocalDateTime now);
 
-    /** QUEUED invoices WITHOUT the free-tier consent (no batch, or a batch without it): never sent to Gemini. */
+    /** QUEUED invoices on hold: never sent to Gemini. */
     @Query(value = "select count(*) from invoices i left join upload_batches b on b.id = i.batch_id "
-            + "where i.status = 'QUEUED' and coalesce(b.free_tier_consent, false) = false", nativeQuery = true)
-    long countQueuedWithoutFreeTierConsent();
+            + "where i.status = 'QUEUED' and coalesce(b.automatic_extraction, false) = false", nativeQuery = true)
+    long countHeld();
 
     /** PROCESSING jobs whose worker claimed them before the cutoff (the worker probably died). */
     @Query("select j from ExtractionJob j where j.invoice.status = com.actify.invoice.entity.InvoiceStatus.PROCESSING "
             + "and j.claimedAt < :cutoff")
     List<ExtractionJob> findStaleClaims(@Param("cutoff") LocalDateTime cutoff);
 
-    /** Position in the queue (1 = next to start), counting only eligible-or-waiting QUEUED jobs ahead of this one. */
-    @Query(value = "select count(*) from extraction_jobs j join invoices i on i.id = j.invoice_id "
-            + "where i.status = 'QUEUED' and (j.queued_at < :queuedAt or (j.queued_at = :queuedAt and j.invoice_id < :invoiceId))",
-            nativeQuery = true)
-    long countQueuedAhead(@Param("queuedAt") LocalDateTime queuedAt, @Param("invoiceId") Long invoiceId);
+    /** Rank the global ready queue once, then return only this batch's positions. */
+    @Query(value = "select invoice_id, position from ("
+            + "select j.invoice_id, i.batch_id, row_number() over (order by j.queued_at, j.invoice_id) as position "
+            + "from extraction_jobs j join invoices i on i.id = j.invoice_id join upload_batches b on b.id = i.batch_id "
+            + "where i.status = 'QUEUED' and j.next_attempt_at <= :now and b.automatic_extraction"
+            + ") ready where batch_id = :batchId", nativeQuery = true)
+    List<Object[]> queuePositions(@Param("batchId") Long batchId, @Param("now") LocalDateTime now);
 }

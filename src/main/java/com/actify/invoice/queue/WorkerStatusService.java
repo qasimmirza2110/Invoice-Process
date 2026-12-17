@@ -1,6 +1,5 @@
 package com.actify.invoice.queue;
 
-import com.actify.invoice.config.GeminiConfig;
 import com.actify.invoice.quota.GeminiQuotaGuard;
 import com.actify.invoice.quota.QuotaStatus;
 import org.springframework.stereotype.Service;
@@ -8,8 +7,8 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 
 /**
- * One answer to "why is extraction not moving?", shared by GET /api/admin/queue/status and the admin intake board.
- * Read-only: it never starts the worker and never calls Gemini.
+ * Explains the worker's current state to the admin screen, including missing settings and
+ * temporary quota pauses.
  */
 @Service
 public class WorkerStatusService {
@@ -19,12 +18,8 @@ public class WorkerStatusService {
      * Checked in this order - the first that applies wins.
      */
     public enum WorkerState {
-        /** INVOICE_WORKER_ENABLED is not true. */
-        DISABLED,
         /** GEMINI_API_KEY is not set (presence only - a set key may still be invalid). */
         GEMINI_KEY_MISSING,
-        /** INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED is not true: nothing is sent. */
-        MODE_NOT_CONFIRMED,
         /** GEMINI_LIMIT_* values are missing or invalid. */
         LIMITS_NOT_CONFIGURED,
         /** The daily budget is used or Gemini reported its daily quota: waiting for midnight Pacific time. */
@@ -50,7 +45,7 @@ public class WorkerStatusService {
     }
 
     public boolean isWorkerEnabled() {
-        return worker.isEnabled();
+        return worker.hasApiKey();
     }
 
     /** Presence of GEMINI_API_KEY only. */
@@ -62,24 +57,19 @@ public class WorkerStatusService {
         return quotaGuard.status();
     }
 
-    /** NOT_CONFIRMED or FREE_TIER_AUTO_QUEUE - never secret. */
-    public GeminiConfig.Mode geminiMode() {
-        return worker.getGeminiMode();
-    }
-
-    /** QUEUED invoices with free-tier consent that could start now. */
+    /** QUEUED invoices eligible for extraction that could start now. */
     public long eligibleQueuedInvoices() {
         return jobService.countEligibleNow();
     }
 
-    /** QUEUED invoices with free-tier consent waiting for a later time (back-off, 429 or daily-quota deferral). */
+    /** QUEUED invoices eligible for extraction waiting for a later time (back-off, 429 or daily-quota deferral). */
     public long deferredQueuedInvoices() {
         return jobService.countDeferred();
     }
 
-    /** QUEUED invoices without the uploader's free-tier consent (never sent). */
-    public long queuedWithoutFreeTierConsent() {
-        return jobService.countQueuedWithoutFreeTierConsent();
+    /** QUEUED invoices on hold. */
+    public long heldQueuedInvoices() {
+        return jobService.countHeld();
     }
 
     /** Error code and time of the last failed extraction, or null - never a message, a key or invoice content. */
@@ -87,20 +77,14 @@ public class WorkerStatusService {
         return worker.getLastExtractionError();
     }
 
-    /** true when the worker may actually pick up jobs (enabled AND a key AND limits AND the free-tier confirmation). */
+    /** true when the worker may actually pick up jobs (a key and valid limits). */
     public boolean isWorkerRunning(QuotaStatus quota) {
-        return worker.isEnabled() && worker.hasApiKey() && quota.isConfigured() && worker.isDocumentSendingAllowed();
+        return worker.hasApiKey() && quota.isConfigured();
     }
 
     public WorkerState workerState(QuotaStatus quota, long eligibleQueuedInvoices) {
-        if (!worker.isEnabled()) {
-            return WorkerState.DISABLED;
-        }
         if (!worker.hasApiKey()) {
             return WorkerState.GEMINI_KEY_MISSING;
-        }
-        if (!worker.isDocumentSendingAllowed()) {
-            return WorkerState.MODE_NOT_CONFIRMED;
         }
         if (!quota.isConfigured()) {
             return WorkerState.LIMITS_NOT_CONFIGURED;
@@ -130,16 +114,8 @@ public class WorkerStatusService {
 
     /** Why queued jobs are not being processed right now, or null/the last pacing reason when the worker runs. */
     public String idleReason(QuotaStatus quota) {
-        if (!worker.isEnabled()) {
-            return "The extraction worker is switched off (INVOICE_WORKER_ENABLED is not true)"
-                    + (worker.hasApiKey() ? "." : " and no Gemini API key is configured - extraction is not set up "
-                    + "in this run.");
-        }
         if (!worker.hasApiKey()) {
             return "Extraction is not configured: GEMINI_API_KEY is not set, so the worker stays idle.";
-        }
-        if (!worker.isDocumentSendingAllowed()) {
-            return worker.getDocumentSendingBlockedReason();
         }
         if (!quota.isConfigured()) {
             return "Gemini limits are not configured: " + quota.getConfigurationProblem();

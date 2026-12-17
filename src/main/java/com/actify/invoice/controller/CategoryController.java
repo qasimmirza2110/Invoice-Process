@@ -18,10 +18,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/**
- * GET /api/categories: active categories, for anyone logged in (vendors choose a batch default).
- * /api/admin/categories: ADMIN manages them (SecurityConfig protects /api/admin/**).
- */
+/** Lists active categories for signed-in users and lets admins manage the available choices. */
 @RestController
 public class CategoryController {
 

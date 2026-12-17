@@ -20,11 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * The backend is API-only. Protects what a frontend and the hosting platform rely on: the retired UI paths
- * (including "/") are not public - a 401 there is expected, not an outage - the health check is public but says
- * nothing beyond "UP", and no cookie of any kind is handed out.
- */
+/** Checks the public health route and makes sure retired UI paths stay closed. */
 @WebMvcTest(controllers = HealthController.class)
 @WithInvoiceWebSecurity
 class ApiOnlySurfaceWebTest {

@@ -32,7 +32,10 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 
-/** Helpers shared by the PostgreSQL tests of the batch/queue/review/approval workflow (test database only). */
+/**
+ * Provides shared helpers for uploading test invoices and moving them through the queue and review
+ * process.
+ */
 abstract class AbstractQueuePgTest extends AbstractPgIntegrationTest {
 
     @Autowired
@@ -62,7 +65,7 @@ abstract class AbstractQueuePgTest extends AbstractPgIntegrationTest {
         doThrow(e).when(llmInvoiceExtractor).extract(any(byte[].class));
     }
 
-    /** A batch WITH free-tier consent: only such batches are ever extracted (the normal case in these tests). */
+    /** Older clients may still send an explicit choice when creating a batch. */
     protected long createBatch(String label) throws Exception {
         return createBatch(label, true);
     }

@@ -23,24 +23,8 @@ import java.util.Arrays;
 import java.util.UUID;
 
 /**
- * invoice.storage.type=local (the default; local runs and tests): keeps original uploaded PDFs in a private directory
- * (invoice.storage.dir), so they are only reachable through DocumentController. NOT used on Render: a Render Free
- * container's disk is wiped on every deploy, restart and spin-down, so the render profile requires S3DocumentStorage.
- *
- * - File names are generated UUIDs; the client's file name is never part of a path.
- * - An existing file is never overwritten.
- * - The bytes are written to a temporary file (".{id}.pdf.tmp"), flushed to the device (fsync), and only then renamed
- *   atomically to "{id}.pdf". So "{id}.pdf" is either complete or absent - a crash or a full disk mid-write can never
- *   leave a truncated original under its real name. The database row is committed only after store() returns, so a
- *   committed invoice_documents row never points at bytes that were still only in the OS cache.
- * - The SHA-256 is checked after writing and again on every read.
- *
- * A file write and a PostgreSQL commit can't be one atomic transaction. The service deletes
- * the file when the database transaction fails; if the process dies in between, an orphan file
- * (no invoice_documents row) can remain. SQL cannot see the disk, so spotting one means comparing the
- * storage folder (files named {id}.pdf) with the invoice_documents ids by hand; no tool for that yet.
- * Leftover ".*.tmp" files come only from a crash during a write; they are never read and may be deleted while the
- * application is stopped.
+ * Writes to a temporary file and renames it after the write completes. A generated ID keeps the
+ * uploaded name out of the file path.
  */
 @Component
 @ConditionalOnProperty(name = "invoice.storage.type", havingValue = "local", matchIfMissing = true)

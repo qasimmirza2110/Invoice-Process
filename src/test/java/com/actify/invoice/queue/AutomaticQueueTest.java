@@ -43,13 +43,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * The free-tier queue with every collaborator mocked - no database, no Gemini, no PDF on disk.
- * Proves: no invoice id is configured anywhere, only consent-filtered FIFO SQL is used, an unconsented invoice is never
- * claimed, a quota refusal changes nothing, the token reservation is asked for the claimed PDF's size, the worker
- * processes many invoices without halting, rate limits defer instead of failing, and the admin status names each
- * state. The PostgreSQL side is FreeTierAutoQueuePgIntegrationTest.
+ * Checks how the worker handles ready jobs and held batches without contacting the database or
+ * Gemini.
  */
-class FreeTierAutoQueueModeTest {
+class AutomaticQueueTest {
 
     private static final byte[] PDF = "%PDF-1.4 synthetic".getBytes();
     private static final String KEY = "auto-queue-key-value-that-must-never-appear";
@@ -61,16 +58,12 @@ class FreeTierAutoQueueModeTest {
     private final GeminiQuotaGuard quotaGuard = mock(GeminiQuotaGuard.class);
     private final QuotaSettings limits = new QuotaSettings("5", "50000", "20", "1033", 0.8);
 
-    private static GeminiConfig config(boolean confirmed) {
-        return new GeminiConfig(KEY, "gemini-3.5-flash-lite", "http://127.0.0.1:9", confirmed);
-    }
-
     private static GeminiConfig autoQueue() {
-        return config(true);
+        return new GeminiConfig(KEY, "gemini-3.5-flash-lite", "http://127.0.0.1:9");
     }
 
     private ExtractionWorker worker(GeminiConfig config) {
-        return new ExtractionWorker(jobs, outcomes, storage, extractor, quotaGuard, limits, config, true);
+        return new ExtractionWorker(jobs, outcomes, storage, extractor, quotaGuard, limits, config);
     }
 
     private static QuotaStatus quota(boolean configured, LocalDateTime pausedUntil) {
@@ -84,24 +77,24 @@ class FreeTierAutoQueueModeTest {
 
     @BeforeEach
     void consented() {
-        when(jobs.hasFreeTierConsent(anyLong())).thenReturn(true);
+        when(jobs.allowsExtraction(anyLong())).thenReturn(true);
     }
 
-    // ---- ExtractionJobService: consent-filtered FIFO, no allowlist ----
+    // Claim eligible jobs in order and leave opted-out batches on hold.
 
-    private ExtractionJobService realJobs(GeminiConfig config, ExtractionJobRepository repo, GeminiQuotaGuard guard) {
-        return new ExtractionJobService(repo, mock(InvoiceRepository.class), mock(WorkflowService.class), guard, config, 10);
+    private ExtractionJobService realJobs(ExtractionJobRepository repo, GeminiQuotaGuard guard) {
+        return new ExtractionJobService(repo, mock(InvoiceRepository.class), mock(WorkflowService.class), guard, 10);
     }
 
     /** A locked job whose invoice has the given consent (null = no batch at all) and a PDF of the given size. */
     private static ExtractionJob lockedJob(ExtractionJobRepository repo, long invoiceId, Boolean consent, long sizeBytes) {
-        when(repo.lockNextFreeTierEligible(any())).thenReturn(Collections.singletonList(invoiceId));
+        when(repo.lockNextEligible(any())).thenReturn(Collections.singletonList(invoiceId));
         ExtractionJob job = mock(ExtractionJob.class);
         Invoice invoice = mock(Invoice.class);
         when(invoice.getId()).thenReturn(invoiceId);
         if (consent != null) {
             UploadBatch batch = mock(UploadBatch.class);
-            when(batch.isFreeTierConsent()).thenReturn(consent);
+            when(batch.isAutomaticExtraction()).thenReturn(consent);
             when(invoice.getBatch()).thenReturn(batch);
         }
         InvoiceDocument document = mock(InvoiceDocument.class);
@@ -117,22 +110,12 @@ class FreeTierAutoQueueModeTest {
     void theQueueUsesOnlyTheConsentFilteredFifoQueryAndNeedsNoInvoiceIds() {
         ExtractionJobRepository repo = mock(ExtractionJobRepository.class);
         GeminiQuotaGuard guard = mock(GeminiQuotaGuard.class);
-        when(repo.lockNextFreeTierEligible(any())).thenReturn(Collections.<Long>emptyList());
+        when(repo.lockNextEligible(any())).thenReturn(Collections.<Long>emptyList());
 
-        assertThat(realJobs(autoQueue(), repo, guard).claimNext("w")).isNull(); // nothing with consent queued
+        assertThat(realJobs(repo, guard).claimNext("w")).isNull(); // no eligible uploads
 
-        verify(repo).lockNextFreeTierEligible(any());
+        verify(repo).lockNextEligible(any());
         verifyNoInteractions(guard); // no quota is reserved when nothing is waiting
-    }
-
-    @Test
-    void withoutTheConfirmationNothingIsEvenLocked() {
-        ExtractionJobRepository repo = mock(ExtractionJobRepository.class);
-        GeminiQuotaGuard guard = mock(GeminiQuotaGuard.class);
-        ExtractionJobService service = realJobs(config(false), repo, guard);
-        assertThat(service.claimNext("w")).isNull();
-        assertThat(service.getLastQuotaReason()).isEqualTo(GeminiConfig.NOT_CONFIRMED_REASON);
-        verifyNoInteractions(repo, guard);
     }
 
     @Test
@@ -141,13 +124,13 @@ class FreeTierAutoQueueModeTest {
             ExtractionJobRepository repo = mock(ExtractionJobRepository.class);
             GeminiQuotaGuard guard = mock(GeminiQuotaGuard.class);
             ExtractionJob job = lockedJob(repo, 5L, consent, 1000);
-            ExtractionJobService service = realJobs(autoQueue(), repo, guard);
+            ExtractionJobService service = realJobs(repo, guard);
 
             assertThat(service.claimNext("w")).isNull();
 
             verify(job, never()).claim(any(), anyString());
             verifyNoInteractions(guard);
-            assertThat(service.getLastQuotaReason()).contains("no free-tier consent");
+            assertThat(service.getLastQuotaReason()).contains("on hold");
         }
     }
 
@@ -159,7 +142,7 @@ class FreeTierAutoQueueModeTest {
         LocalDateTime later = LocalDateTime.now().plusSeconds(5);
         when(guard.check(123_456L)).thenReturn(GeminiQuotaGuard.Check.refused(
                 "Input-tokens-per-minute (TPM) budget used; waiting.", later, 9000));
-        ExtractionJobService service = realJobs(autoQueue(), repo, guard);
+        ExtractionJobService service = realJobs(repo, guard);
 
         assertThat(service.claimNext("w")).isNull();
 
@@ -181,7 +164,7 @@ class FreeTierAutoQueueModeTest {
         when(attempt.getId()).thenReturn(900L);
         when(guard.recordStart(any(), any(), eq(4321))).thenReturn(attempt);
 
-        ClaimedJob claimed = realJobs(autoQueue(), repo, guard).claimNext("w");
+        ClaimedJob claimed = realJobs(repo, guard).claimNext("w");
 
         assertThat(claimed).isNotNull();
         assertThat(claimed.getInvoiceId()).isEqualTo(8L);
@@ -211,8 +194,9 @@ class FreeTierAutoQueueModeTest {
         verify(outcomes).storeForReview(eq(103L), eq(response), anyLong());
         verify(quotaGuard).complete(eq(601L), eq(Outcome.SUCCESS), eq(200), any(), any(), anyLong());
         assertThat(w.isRunning()).isTrue();
-        verify(quotaGuard, times(5)).recoverInFlight();
-        verify(jobs, times(5)).recoverStaleClaims();
+        verify(quotaGuard).recoverInFlight();
+        verify(jobs).recoverStaleClaims();
+        verify(jobs, times(4)).claimNext(anyString()); // fifth tick is idle
     }
 
     @Test
@@ -225,7 +209,7 @@ class FreeTierAutoQueueModeTest {
         verify(jobs, never()).claimNext(anyString()); // processing itself resumes on the next scheduled poll
 
         ExtractionJobService offJobs = mock(ExtractionJobService.class);
-        new ExtractionWorker(offJobs, outcomes, storage, extractor, quotaGuard, limits, config(false), true).onStartup();
+        new ExtractionWorker(offJobs, outcomes, storage, extractor, quotaGuard, limits, new GeminiConfig("", "model", "http://127.0.0.1:9")).onStartup();
         verifyNoInteractions(offJobs);
     }
 
@@ -324,7 +308,6 @@ class FreeTierAutoQueueModeTest {
     @Test
     void theStatusNamesEachStateWithoutTheKey() {
         WorkerStatusService auto = new WorkerStatusService(worker(autoQueue()), jobs, quotaGuard);
-        assertThat(auto.geminiMode()).isEqualTo(GeminiConfig.Mode.FREE_TIER_AUTO_QUEUE);
         assertThat(auto.isWorkerRunning(quota(true, null))).isTrue();
         assertThat(auto.workerState(quota(true, null), 2)).isEqualTo(WorkerState.PROCESSING_AVAILABLE);
         assertThat(auto.workerState(quota(true, null), 0)).isEqualTo(WorkerState.IDLE_NO_ELIGIBLE_INVOICE);
@@ -348,23 +331,9 @@ class FreeTierAutoQueueModeTest {
         assertThat(auto.workerState(quota(true, null), 2)).isEqualTo(WorkerState.WAITING_FOR_QUOTA);
         assertThat(auto.resumeAt(quota(true, null))).isEqualTo(paced);
 
-        WorkerStatusService none = new WorkerStatusService(worker(config(false)), jobs, quotaGuard);
-        assertThat(none.workerState(quota(true, null), 2)).isEqualTo(WorkerState.MODE_NOT_CONFIRMED);
-        assertThat(none.idleReason(quota(true, null))).doesNotContain(KEY);
-        WorkerStatusService off = new WorkerStatusService(new ExtractionWorker(jobs, outcomes, storage, extractor,
-                quotaGuard, limits, autoQueue(), false), jobs, quotaGuard);
-        assertThat(off.workerState(quota(true, null), 2)).isEqualTo(WorkerState.DISABLED);
         WorkerStatusService noKey = new WorkerStatusService(worker(new GeminiConfig("", "gemini-3.5-flash-lite",
-                "http://127.0.0.1:9", true)), jobs, quotaGuard);
+                "http://127.0.0.1:9")), jobs, quotaGuard);
         assertThat(noKey.workerState(quota(true, null), 2)).isEqualTo(WorkerState.GEMINI_KEY_MISSING);
     }
 
-    @Test
-    void theExtractorStillRefusesWithoutTheConfirmation() {
-        com.actify.invoice.llm.GeminiInvoiceExtractor real = new com.actify.invoice.llm.GeminiInvoiceExtractor(
-                new org.springframework.web.client.RestTemplate(), config(false),
-                new com.fasterxml.jackson.databind.ObjectMapper());
-        assertThatThrownBy(() -> real.extract(PDF)).isInstanceOf(InvoiceExtractionException.class)
-                .hasMessage(GeminiConfig.NOT_CONFIRMED_REASON);
-    }
 }

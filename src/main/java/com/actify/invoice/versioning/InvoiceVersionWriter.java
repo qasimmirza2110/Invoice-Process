@@ -15,8 +15,8 @@ import javax.persistence.PersistenceContext;
 import java.util.List;
 
 /**
- * The only place that inserts invoice_versions rows. It always runs inside the caller's transaction,
- * so a failure here rolls back the invoice/items change it belongs to.
+ * Appends a snapshot inside the same transaction as the invoice update so the current values and
+ * history stay in sync.
  */
 @Component
 public class InvoiceVersionWriter {

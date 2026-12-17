@@ -21,8 +21,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The one-time creation of the first ADMIN from INVOICE_BOOTSTRAP_ADMIN_EMAIL/PASSWORD: created once, skipped when an
- * admin already exists or nothing is configured, and the password never appears in the log.
+ * Checks that the first admin can be created once and existing administrators keep their
+ * credentials.
  */
 class AdminBootstrapTest {
 

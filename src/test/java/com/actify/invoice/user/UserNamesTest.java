@@ -13,10 +13,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * How users are named in API responses: the display name when filled in, otherwise the e-mail before the "@";
- * names are loaded in one query, and a deleted account is shown as "Unknown user", never as a raw id.
- */
+/** Checks the fallback for missing display names and how a list of names is loaded together. */
 class UserNamesTest {
 
     @Test

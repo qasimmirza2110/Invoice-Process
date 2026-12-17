@@ -17,15 +17,8 @@ import java.sql.Statement;
 import java.util.Arrays;
 
 /**
- * Fail-closed safety guard for the PostgreSQL integration tests.
- *
- * It runs as soon as the DataSource bean exists - BEFORE the JPA EntityManagerFactory is built, so before
- * Hibernate's ddl-auto=update can run any DDL - and stops the Spring context (and every test) unless:
- *   1. the active profiles are exactly ["pgtest"], and
- *   2. the configured JDBC URL names the test database, and
- *   3. the server itself answers "SELECT current_database()" with exactly the test database name.
- * The expected name is a constant here, not read from configuration, so a wrong property or an
- * environment variable (e.g. SPRING_DATASOURCE_URL) can never redirect the tests to the live database.
+ * Checks the active profile and the connected database name before Hibernate can update the test
+ * schema.
  */
 public class PgTestDatabaseGuard implements BeanPostProcessor, EnvironmentAware, PriorityOrdered {
 

@@ -20,8 +20,8 @@ import javax.persistence.Table;
 import java.time.LocalDateTime;
 
 /**
- * One upload session of a vendor: files are added one per request while the batch is OPEN (at most 100 accepted).
- * Rejected files never become invoices; their name + reason are kept here for the vendor (never their content).
+ * Groups uploads from one owner and source. The extraction setting applies to every PDF in the
+ * batch.
  */
 @Entity
 @Table(name = "upload_batches", indexes = @Index(name = "ix_upload_batches_owner", columnList = "owner_user_id, id"))
@@ -73,10 +73,10 @@ public class UploadBatch {
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
-    // The uploader's explicit statement, given when the batch is created and never changed afterwards, that every file
-    // of this batch is authorized for the Gemini FREE tier (contains no personal, sensitive or confidential
-    // information; Google may use it). Only such invoices are sent in FREE_TIER_AUTO_QUEUE mode.
-    // Added by docs/sql/free-tier-consent-migration.sql (default false: every older batch is NOT eligible).
+    // Extraction policy is independent of the old attestation. Never fabricate a consent timestamp.
+    @Column(name = "automatic_extraction", nullable = false, updatable = false)
+    private boolean automaticExtraction = true;
+
     @Column(name = "free_tier_consent", nullable = false, updatable = false)
     private boolean freeTierConsent;
 
@@ -95,9 +95,10 @@ public class UploadBatch {
     }
 
     public UploadBatch(AppUser owner, BatchSource source, String label, String defaultCategoryCode,
-                       boolean freeTierConsent) {
+                       Boolean freeTierConsent) {
         this(owner, source, label, defaultCategoryCode);
-        this.freeTierConsent = freeTierConsent;
+        this.freeTierConsent = Boolean.TRUE.equals(freeTierConsent);
+        this.automaticExtraction = !Boolean.FALSE.equals(freeTierConsent);
     }
 
     @PrePersist
@@ -132,6 +133,7 @@ public class UploadBatch {
     public String getRejections() { return rejections; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getClosedAt() { return closedAt; }
+    public boolean isAutomaticExtraction() { return automaticExtraction; }
     public boolean isFreeTierConsent() { return freeTierConsent; }
     public LocalDateTime getFreeTierConsentAt() { return freeTierConsentAt; }
 }

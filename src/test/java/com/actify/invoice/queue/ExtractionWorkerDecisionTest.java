@@ -31,10 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * The worker's decisions, with every collaborator mocked: no database, no Gemini, no PDF on disk.
- * Proves a missing key never touches the queue, and each provider outcome leads to the right invoice state.
- */
+/** Checks when the worker waits, claims a PDF, saves a result or schedules a retry. */
 class ExtractionWorkerDecisionTest {
 
     private static final byte[] PDF = "%PDF-1.4 synthetic".getBytes();
@@ -46,9 +43,9 @@ class ExtractionWorkerDecisionTest {
     private final GeminiQuotaGuard quotaGuard = mock(GeminiQuotaGuard.class);
     private final QuotaSettings limits = new QuotaSettings("10", "100000", "100", "3000", 0.8);
 
-    private ExtractionWorker worker(boolean enabled, String apiKey) {
+    private ExtractionWorker worker(String apiKey) {
         return new ExtractionWorker(jobs, outcomes, storage, extractor, quotaGuard, limits,
-                new GeminiConfig(apiKey, "test-model", "http://127.0.0.1:9", true), enabled);
+                new GeminiConfig(apiKey, "test-model", "http://127.0.0.1:9"));
     }
 
     private static ClaimedJob job(int attempt, boolean attemptsLeft) {
@@ -57,32 +54,24 @@ class ExtractionWorkerDecisionTest {
 
     @org.junit.jupiter.api.BeforeEach
     void consentedByDefault() {
-        when(jobs.hasFreeTierConsent(anyLong())).thenReturn(true);
+        when(jobs.allowsExtraction(anyLong())).thenReturn(true);
     }
 
     @Test
     void anInvoiceWithoutConsentAtSendTimeIsNeverSentToGemini() {
         when(jobs.claimNext(anyString())).thenReturn(job(1, true));
-        when(jobs.hasFreeTierConsent(17L)).thenReturn(false);
+        when(jobs.allowsExtraction(17L)).thenReturn(false);
 
-        assertThat(worker(true, "k").processNextJob()).isTrue();
+        assertThat(worker("k").processNextJob()).isTrue();
 
         verifyNoInteractions(extractor, storage);
-        verify(quotaGuard).complete(eq(500L), eq(Outcome.PERMANENT_ERROR), isNull(), eq("NO_FREE_TIER_CONSENT"), isNull(), anyLong());
-        verify(outcomes).markFailed(eq(17L), eq("NO_FREE_TIER_CONSENT"), anyString(), isNull(), anyLong());
+        verify(quotaGuard).complete(eq(500L), eq(Outcome.PERMANENT_ERROR), isNull(), eq("BATCH_HELD"), isNull(), anyLong());
+        verify(outcomes).markFailed(eq(17L), eq("BATCH_HELD"), anyString(), isNull(), anyLong());
     }
 
     @Test
     void anEnabledWorkerWithoutAnApiKeyNeverClaimsAJob() {
-        ExtractionWorker w = worker(true, "");
-        assertThat(w.isRunning()).isFalse();
-        w.poll();
-        verifyNoInteractions(jobs, outcomes, extractor, quotaGuard);
-    }
-
-    @Test
-    void aDisabledWorkerNeverClaimsAJobEvenWithAKey() {
-        ExtractionWorker w = worker(false, "k");
+        ExtractionWorker w = worker("");
         assertThat(w.isRunning()).isFalse();
         w.poll();
         verifyNoInteractions(jobs, outcomes, extractor, quotaGuard);
@@ -90,8 +79,8 @@ class ExtractionWorkerDecisionTest {
 
     @Test
     void withKeyAndLimitsTheWorkerRuns() {
-        assertThat(worker(true, "k").isRunning()).isTrue();
-        assertThat(worker(true, "k").hasApiKey()).isTrue();
+        assertThat(worker("k").isRunning()).isTrue();
+        assertThat(worker("k").hasApiKey()).isTrue();
     }
 
     @Test
@@ -103,7 +92,7 @@ class ExtractionWorkerDecisionTest {
         LlmExtractionResponse response = new LlmExtractionResponse(new InvoiceExtractionResult(), usage);
         when(extractor.extract(PDF)).thenReturn(response);
 
-        assertThat(worker(true, "k").processNextJob()).isTrue();
+        assertThat(worker("k").processNextJob()).isTrue();
 
         verify(quotaGuard).complete(eq(500L), eq(Outcome.SUCCESS), eq(200), isNull(), eq(usage), anyLong());
         verify(outcomes).storeForReview(eq(17L), eq(response), anyLong());
@@ -167,13 +156,13 @@ class ExtractionWorkerDecisionTest {
         when(jobs.claimNext(anyString())).thenReturn(job(attemptsLeft ? 1 : 3, attemptsLeft));
         when(storage.read("doc-uuid", "sha")).thenReturn(PDF);
         when(extractor.extract(PDF)).thenThrow(e);
-        assertThat(worker(true, "k").processNextJob()).isTrue();
+        assertThat(worker("k").processNextJob()).isTrue();
     }
 
     // ---- the admin's "why is nothing moving?" answer ----
 
-    private WorkerStatusService status(boolean enabled, String key) {
-        return new WorkerStatusService(worker(enabled, key), jobs, quotaGuard);
+    private WorkerStatusService status(String key) {
+        return new WorkerStatusService(worker(key), jobs, quotaGuard);
     }
 
     private static QuotaStatus quota(boolean configured) {
@@ -184,15 +173,12 @@ class ExtractionWorkerDecisionTest {
     }
 
     @Test
-    void theIdleReasonSeparatesWorkerOffMissingKeyAndMissingLimits() {
-        assertThat(status(false, "").idleReason(quota(true)))
-                .contains("switched off").contains("no Gemini API key").contains("not set up in this run.").doesNotContain("local-demo");
-        assertThat(status(false, "k").idleReason(quota(true))).isEqualTo("The extraction worker is switched off (INVOICE_WORKER_ENABLED is not true).");
-        assertThat(status(true, "").idleReason(quota(true))).contains("GEMINI_API_KEY is not set");
-        assertThat(status(true, "").isWorkerRunning(quota(true))).isFalse();
-        assertThat(status(true, "k").idleReason(quota(false))).startsWith("Gemini limits are not configured");
-        assertThat(status(true, "k").isWorkerRunning(quota(true))).isTrue();
+    void theIdleReasonSeparatesMissingKeyAndMissingLimits() {
+        assertThat(status("").idleReason(quota(true))).contains("GEMINI_API_KEY is not set");
+        assertThat(status("").isWorkerRunning(quota(true))).isFalse();
+        assertThat(status("k").idleReason(quota(false))).startsWith("Gemini limits are not configured");
+        assertThat(status("k").isWorkerRunning(quota(true))).isTrue();
         // The key value itself is never part of any answer.
-        assertThat(status(true, "secret-key-value").idleReason(quota(false))).doesNotContain("secret-key-value");
+        assertThat(status("secret-key-value").idleReason(quota(false))).doesNotContain("secret-key-value");
     }
 }

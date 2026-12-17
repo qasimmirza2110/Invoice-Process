@@ -31,9 +31,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Phase 3 against the TEST database: every Gemini call is recorded; transient errors are retried with back-off and
- * stop after max attempts; permanent errors fail at once; the minute/day budgets are enforced from the attempts table.
- * This class uses its own (fake) model id, so its quota windows never mix with other tests' attempts.
+ * Checks that PostgreSQL records provider attempts, enforces request budgets and schedules retries
+ * for temporary errors.
  */
 class QuotaPgIntegrationTest extends AbstractQueuePgTest {
 
@@ -160,7 +159,7 @@ class QuotaPgIntegrationTest extends AbstractQueuePgTest {
             return invoiceRepository.save(i);
         });
         String model = "pgtest-pacing-" + UUID.randomUUID().toString().substring(0, 8);
-        GeminiQuotaGuard paced = new GeminiQuotaGuard(new QuotaSettings("2", "1000000", "1000", "100", 1.0, "15", true), attempts,
+        GeminiQuotaGuard paced = new GeminiQuotaGuard(new QuotaSettings("2", "1000000", "1000", "100", 1.0, true), attempts,
                 new GeminiConfig("not-used", model, "http://127.0.0.1:9"), Clock.systemDefaultZone());
         ReflectionTestUtils.setField(paced, "entityManager", entityManager);
 
@@ -177,9 +176,8 @@ class QuotaPgIntegrationTest extends AbstractQueuePgTest {
 
     private GeminiQuotaGuard smallGuard(String rpm, String tpm, String rpd, String estimate) {
         String model = "pgtest-small-guard-" + UUID.randomUUID().toString().substring(0, 8);
-        // Budget tests only: no business cap and no even pacing, so back-to-back reservations reach the budget rule.
-        GeminiQuotaGuard guard = new GeminiQuotaGuard(new QuotaSettings(rpm, tpm, rpd, estimate, 1.0,
-                String.valueOf(Integer.MAX_VALUE), false), attempts,
+        // Skip the spacing delay here so consecutive reservations exercise the budget check.
+        GeminiQuotaGuard guard = new GeminiQuotaGuard(new QuotaSettings(rpm, tpm, rpd, estimate, 1.0, false), attempts,
                 new GeminiConfig("not-used", model, "http://127.0.0.1:9"), Clock.systemDefaultZone());
         ReflectionTestUtils.setField(guard, "entityManager", entityManager);
         return guard;

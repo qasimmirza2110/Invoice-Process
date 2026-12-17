@@ -24,12 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
-/**
- * Proves the startup guard runs BEFORE any database bean exists, without using a database.
- *
- * Each context below has a DataSource @Bean whose factory method flips a flag. If the guard refuses the start,
- * the flag must still be false: the DataSource (and therefore Hibernate and its DDL) was never created.
- */
+/** Checks that unsafe database settings stop startup before Spring can create a datasource. */
 class SchemaSafetyGuardTest {
 
     private static final String LIVE_URL = "jdbc:postgresql://localhost:5432/Actify-Internship-Invoice-Process_db";
@@ -274,9 +269,6 @@ class SchemaSafetyGuardTest {
         assertThat(demo.getProperty("spring.datasource.url"))
                 .isEqualTo("jdbc:postgresql://localhost:5432/" + SchemaSafetyGuard.LOCAL_DEMO_DATABASE);
         assertThat(demo.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
-        assertThat(demo.getProperty("gemini.api-key")).isEmpty();
-        assertThat(demo.getProperty("invoice.worker.enabled")).isEqualTo("false");
-
         localDemo().run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(DATA_SOURCE_CREATED).isTrue();
@@ -321,162 +313,21 @@ class SchemaSafetyGuardTest {
     }
 
     @Test
-    void theLocalDemoRefusesAGeminiKeyOrTheWorkerWithoutShowingTheKey() throws Exception {
-        String fakeKey = "fake-key-value-that-must-never-appear";
-        localDemo().withInitializer(environmentVariables("GEMINI_API_KEY", fakeKey)).run(context -> {
-            assertRefusedBeforeDataSource(context, "gemini key", "remove GEMINI_API_KEY");
-            assertThat(context.getStartupFailure()).hasStackTraceContaining("REFUSING");
-            assertThat(stackTraceOf(context.getStartupFailure())).doesNotContain(fakeKey);
+    void refusesPublishingTheGeminiKeyInTheBrowser() throws Exception {
+        localDemo().withInitializer(environmentVariables("GEMINI_API_KEY", "fake-secret",
+                "INVOICE_GOOGLE_API_KEY", "fake-secret")).run(context -> {
+            assertRefusedBeforeDataSource(context, "key reuse", "separate restricted");
+            assertThat(stackTraceOf(context.getStartupFailure())).doesNotContain("fake-secret");
         });
-        DATA_SOURCE_CREATED.set(false);
-        localDemo().withInitializer(environmentVariables("INVOICE_WORKER_ENABLED", "true"))
-                .run(context -> assertRefusedBeforeDataSource(context, "worker", "INVOICE_WORKER_ENABLED"));
-    }
-
-    // ---- explicit local-demo Gemini opt-in (the same INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED as on the server) ----
-
-    private static final String FAKE_KEY = "fake-key-value-that-must-never-appear";
-
-    /** A complete, valid opt-in WITHOUT the worker: confirmation, key, the one model and whole-number limits. */
-    private static final String[] OPT_IN = {"INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED", "true",
-            "GEMINI_API_KEY", FAKE_KEY, "GEMINI_MODEL", "gemini-3.5-flash-lite", "GEMINI_LIMIT_RPM", "15",
-            "GEMINI_LIMIT_TPM", "250000", "GEMINI_LIMIT_RPD", "1000", "GEMINI_INITIAL_TOKEN_ESTIMATE", "3000"};
-
-    private static void assertStarted(AssertableApplicationContext context) {
-        assertThat(context).hasNotFailed();
-        assertThat(DATA_SOURCE_CREATED).isTrue();
-    }
-
-    private static String[] without(String[] pairs, String key) {
-        List<String> kept = new ArrayList<>();
-        for (int i = 0; i < pairs.length; i += 2) {
-            if (!pairs[i].equals(key)) {
-                kept.add(pairs[i]);
-                kept.add(pairs[i + 1]);
-            }
-        }
-        return kept.toArray(new String[0]);
     }
 
     @Test
-    void theGeminiOptInAllowsAKeyButOnlyForTheOfficialEndpointAndWithoutShowingIt() throws Exception {
-        localDemo().withInitializer(environmentVariables(OPT_IN)).run(SchemaSafetyGuardTest::assertStarted);
-        DATA_SOURCE_CREATED.set(false);
-        localDemo().withInitializer(environmentVariables(concat(OPT_IN, "GEMINI_BASE_URL", "https://attacker.example.test/v1beta")))
-                .run(context -> {
-                    assertRefusedBeforeDataSource(context, "other endpoint", "may only be sent to");
-                    assertThat(stackTraceOf(context.getStartupFailure())).doesNotContain(FAKE_KEY);
-                });
-        DATA_SOURCE_CREATED.set(false);
-        localDemo().withInitializer(environmentVariables(without(OPT_IN, "GEMINI_API_KEY")))
-                .run(context -> assertRefusedBeforeDataSource(context, "opt-in without key", "GEMINI_API_KEY is not set"));
-    }
-
-    @Test
-    void theGeminiOptInNeedsTheOneModelSetExplicitly() throws Exception {
-        localDemo().withInitializer(environmentVariables(without(OPT_IN, "GEMINI_MODEL")))
-                .run(context -> assertRefusedBeforeDataSource(context, "no model", "needs GEMINI_MODEL=gemini-3.5-flash-lite"));
-        DATA_SOURCE_CREATED.set(false);
-        localDemo().withInitializer(environmentVariables(concat(without(OPT_IN, "GEMINI_MODEL"), "GEMINI_MODEL", "Gemini Flash; rm")))
-                .run(context -> assertRefusedBeforeDataSource(context, "odd model", "needs GEMINI_MODEL=gemini-3.5-flash-lite"));
-        DATA_SOURCE_CREATED.set(false);
-        // e.g. -Dgemini.model=... or --gemini.model=... : a source ABOVE the environment variables.
-        localDemo().withInitializer(environmentVariables(OPT_IN))
-                .withInitializer(c -> c.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource(
-                        "command-line", java.util.Collections.<String, Object>singletonMap("gemini.model", "some-other-model"))))
-                .run(context -> assertRefusedBeforeDataSource(context, "model overridden elsewhere", "nothing else may override"));
-    }
-
-    @Test
-    void theGeminiOptInNeedsWholeNumberLimitsAndNamesOnlyTheProperty() throws Exception {
-        localDemo().withInitializer(environmentVariables(concat(without(OPT_IN, "GEMINI_LIMIT_TPM"), "GEMINI_LIMIT_TPM", "250k")))
-                .run(context -> {
-                    assertRefusedBeforeDataSource(context, "250k", "GEMINI_LIMIT_TPM");
-                    assertThat(context.getStartupFailure()).hasStackTraceContaining("not 250k");
-                    assertThat(stackTraceOf(context.getStartupFailure())).doesNotContain(FAKE_KEY);
-                });
-        DATA_SOURCE_CREATED.set(false);
-        localDemo().withInitializer(environmentVariables(without(OPT_IN, "GEMINI_LIMIT_RPD")))
-                .run(context -> assertRefusedBeforeDataSource(context, "no RPD", "GEMINI_LIMIT_RPD"));
-        DATA_SOURCE_CREATED.set(false);
-        localDemo().withInitializer(environmentVariables(without(OPT_IN, "GEMINI_INITIAL_TOKEN_ESTIMATE")))
-                .run(context -> assertRefusedBeforeDataSource(context, "no estimate", "GEMINI_INITIAL_TOKEN_ESTIMATE"));
-    }
-
-    @Test
-    void theGeminiOptInNeverWidensTheDatabaseRules() throws Exception {
-        localDemo().withInitializer(environmentVariables(concat(OPT_IN, "SPRING_DATASOURCE_URL", LIVE_URL)))
-                .run(context -> assertRefusedBeforeDataSource(context, "opt-in on live", "may never use"));
-        DATA_SOURCE_CREATED.set(false);
-        localDemo().withInitializer(environmentVariables(concat(OPT_IN, "SPRING_JPA_HIBERNATE_DDL_AUTO", "update")))
-                .run(context -> assertRefusedBeforeDataSource(context, "opt-in with update", "could change the database schema"));
-    }
-
-    @Test
-    void aLocalDemoWorkerNeedsTheOptInButNoInvoiceIds() throws Exception {
-        localDemo().withInitializer(environmentVariables(concat(OPT_IN, "INVOICE_WORKER_ENABLED", "true")))
-                .run(SchemaSafetyGuardTest::assertStarted);
-        DATA_SOURCE_CREATED.set(false);
-        // The worker switch alone (no opt-in) is still refused.
-        localDemo().withInitializer(environmentVariables("INVOICE_WORKER_ENABLED", "true"))
-                .run(context -> assertRefusedBeforeDataSource(context, "worker without opt-in", "INVOICE_WORKER_ENABLED"));
-    }
-
-    // ---- INVOICE_WORKER_ENABLED in every spelling Spring's binding accepts ----
-
-    private static final String[] WORKER_ON = {"true", "TRUE", "True", " true ", "yes", "YES", "on", "On", "1"};
-    private static final String[] WORKER_OFF = {"false", "FALSE", "no", "off", "0"};
-
-    @Test
-    void theSpellingsUnderTestAreExactlyTheOnesSpringBindsToABoolean() {
-        // ApplicationConversionService is what Spring Boot uses for @Value("${invoice.worker.enabled:false}").
-        org.springframework.boot.convert.ApplicationConversionService conversion =
-                new org.springframework.boot.convert.ApplicationConversionService();
-        for (String on : WORKER_ON) {
-            assertThat(conversion.convert(on.trim(), Boolean.class)).as(on).isTrue();
-        }
-        for (String off : WORKER_OFF) {
-            assertThat(conversion.convert(off, Boolean.class)).as(off).isFalse();
-        }
-    }
-
-    @Test
-    void theLocalDemoRefusesTheWorkerInEverySpellingThatSwitchesItOn() throws Exception {
-        for (String on : WORKER_ON) {
-            DATA_SOURCE_CREATED.set(false);
-            localDemo().withInitializer(environmentVariables("INVOICE_WORKER_ENABLED", on))
-                    .run(context -> assertRefusedBeforeDataSource(context, "worker '" + on + "'", "INVOICE_WORKER_ENABLED"));
-        }
-    }
-
-    @Test
-    void theLocalDemoStillStartsWithTheWorkerOffInEverySpelling() throws Exception {
-        for (String off : WORKER_OFF) {
-            DATA_SOURCE_CREATED.set(false);
-            localDemo().withInitializer(environmentVariables("INVOICE_WORKER_ENABLED", off))
-                    .run(SchemaSafetyGuardTest::assertStarted);
-        }
-    }
-
-    @Test
-    void anUnreadableWorkerSwitchRefusesTheLocalDemo() throws Exception {
-        localDemo().withInitializer(environmentVariables("INVOICE_WORKER_ENABLED", "maybe"))
-                .run(context -> assertRefusedBeforeDataSource(context, "worker 'maybe'", "must be true or false"));
-    }
-
-    @Test
-    void withTheGeminiOptInAnyOnSpellingStartsTheWorkerWithoutAnAllowlist() throws Exception {
-        for (String on : new String[]{"yes", "on", "1"}) {
-            DATA_SOURCE_CREATED.set(false);
-            localDemo().withInitializer(environmentVariables(concat(OPT_IN, "INVOICE_WORKER_ENABLED", on)))
-                    .run(SchemaSafetyGuardTest::assertStarted);
-        }
-    }
-
-    private static String[] concat(String[] a, String... b) {
-        String[] all = Arrays.copyOf(a, a.length + b.length);
-        System.arraycopy(b, 0, all, a.length, b.length);
-        return all;
+    void neverSendsAKeyToAnotherHost() throws Exception {
+        localDemo().withInitializer(environmentVariables("GEMINI_API_KEY", "fake-secret",
+                "GEMINI_BASE_URL", "https://wrong.example")).run(context -> {
+            assertRefusedBeforeDataSource(context, "endpoint", "official endpoint");
+            assertThat(stackTraceOf(context.getStartupFailure())).doesNotContain("fake-secret");
+        });
     }
 
     @Test
@@ -546,15 +397,11 @@ class SchemaSafetyGuardTest {
         });
     }
 
-    /** The old Eclipse configuration (Gemini key, no profile) now falls under the local-demo rules and is refused. */
     @Test
-    void aStartWithoutProfileButWithAGeminiKeyIsRefusedWithoutShowingTheKey() throws Exception {
+    void aKeyIsEnoughForTheDefaultProfile() throws Exception {
         mainConfiguration(true, "gemini.api-key")
-                .withInitializer(environmentVariables("GEMINI_API_KEY", "not-a-real-key-123"))
-                .run(context -> {
-                    assertRefusedBeforeDataSource(context, "gemini key", "must not have a Gemini API key");
-                    assertThat(stackTraceOf(context.getStartupFailure())).doesNotContain("not-a-real-key-123");
-                });
+                .withInitializer(environmentVariables("GEMINI_API_KEY", "fake-key"))
+                .run(context -> assertThat(context).hasNotFailed());
     }
 
     @Test

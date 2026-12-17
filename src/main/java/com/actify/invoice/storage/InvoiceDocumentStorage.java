@@ -6,20 +6,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
 
-/**
- * Where the original uploaded PDFs live. Two implementations, chosen by invoice.storage.type:
- * - "local" (default): LocalDocumentStorage, a private folder on this machine - local runs and tests.
- * - "s3": S3DocumentStorage, a private S3-compatible bucket (Neon Object Storage) - required by the render profile,
- *   because a Render Free container's own disk is wiped on every deploy, restart and spin-down.
- *
- * Common rules: the document id is a server-generated UUID (the client's file name is never part of a path or key),
- * nothing is ever overwritten, and the SHA-256 recorded at upload is checked again on every read. A file is only
- * reachable through DocumentController, after the caller's role and ownership have been checked.
- *
- * Storing the bytes and committing the database row cannot be one atomic step. Callers store first, then commit, and
- * call deleteQuietly(id) when the commit fails; a crash in between can leave an orphan object with no
- * invoice_documents row (never the reverse).
- */
+/** Defines how to store, verify, read and clean up PDFs across local and remote storage. */
 public interface InvoiceDocumentStorage {
 
     /** Stores the bytes under a new id and verifies them. Throws DocumentStorageException on any failure. */

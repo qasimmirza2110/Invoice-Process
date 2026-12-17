@@ -7,13 +7,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * What the LLM extracted from the PDF, mapped by Jackson.
- * The values are NOT trusted yet - InvoiceExtractionValidator checks them before saving.
- *
- * invoiceDate stays a String on purpose: if the model returns "06/10/2026" we want
- * a clear validation error from our own code, not a Jackson parsing exception.
- */
+/** Holds the values read from the PDF before validation. Missing or uncertain fields can be empty. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvoiceExtractionResult {
 

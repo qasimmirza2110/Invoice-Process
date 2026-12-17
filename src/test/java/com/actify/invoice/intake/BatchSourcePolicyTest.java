@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** One source per batch: a file may declare nothing (= the batch's source) or exactly the batch's source. */
+/** Checks that a file inherits the batch source and cannot switch providers within a batch. */
 class BatchSourcePolicyTest {
 
     @Test

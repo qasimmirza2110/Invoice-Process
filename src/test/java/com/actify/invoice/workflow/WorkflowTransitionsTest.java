@@ -17,10 +17,7 @@ import static com.actify.invoice.entity.InvoiceStatus.QUEUED;
 import static com.actify.invoice.entity.InvoiceStatus.REJECTED;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * The invoice status machine: exactly the documented status moves are allowed (nothing else), and every status name
- * fits the 20-character status column.
- */
+/** Checks each allowed status change and the database's 20-character limit for status names. */
 class WorkflowTransitionsTest {
 
     @Test

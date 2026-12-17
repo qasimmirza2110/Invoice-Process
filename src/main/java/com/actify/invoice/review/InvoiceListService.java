@@ -24,10 +24,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * GET /api/invoices - the list every role sees, ALWAYS narrowed on the server to what the role may read:
- *   VENDOR -> own uploads only; REVIEWER -> invoices assigned to them only; ADMIN -> every workflow invoice
- *   (or, with legacy=true, the invoices created before the workflow existed).
- * The optional filters can only narrow this further; they can never widen it.
+ * Applies ownership and assignment rules before any search filters so the caller only sees
+ * permitted invoices.
  */
 @Service
 public class InvoiceListService {

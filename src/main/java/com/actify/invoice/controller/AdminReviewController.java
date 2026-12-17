@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-/** ADMIN-only (/api/admin/**): reviewer categories, invoice categories and reviewer assignments. */
+/** Lets admins set reviewer categories and assign invoices individually or in groups. */
 @RestController
 public class AdminReviewController {
 

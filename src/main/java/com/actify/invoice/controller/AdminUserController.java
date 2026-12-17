@@ -22,10 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Minimal user management. Everything under /api/admin/** is ADMIN-only (SecurityConfig).
- * Changing a role or disabling a user raises the user's token version, so their existing logins end at once.
- */
+/** Handles account changes made by admins. AppUserService checks the rules for each change. */
 @RestController
 @RequestMapping("/api/admin/users")
 public class AdminUserController {

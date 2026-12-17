@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** The board's stage names and "why it waits" sentences (the query part is covered by the pgtests). */
+/** Checks how the admin board explains each stage and what needs to happen next. */
 class IntakeBoardServiceTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 10, 23, 10, 0);
@@ -36,8 +36,8 @@ class IntakeBoardServiceTest {
     @Test
     void aQueuedInvoiceSaysTheWorkerIsOffWhenItIs() {
         String why = IntakeBoardService.blockedReason(invoice(InvoiceStatus.QUEUED, null), null, false,
-                "The extraction worker is switched off (INVOICE_WORKER_ENABLED is not true).", NOW);
-        assertThat(why).startsWith("Waiting for extraction: The extraction worker is switched off");
+                "GEMINI_API_KEY is missing.", NOW);
+        assertThat(why).startsWith("Waiting for extraction: GEMINI_API_KEY");
     }
 
     @Test
@@ -82,7 +82,7 @@ class IntakeBoardServiceTest {
 
     @Test
     void theMissingConsentReasonIsUnderstandableAndNeverPromisesSafety() {
-        assertThat(IntakeBoardService.NO_FREE_TIER_CONSENT).contains("without free-tier").contains("never sent")
+        assertThat(IntakeBoardService.NO_FREE_TIER_CONSENT).contains("on hold").contains("will not be sent")
                 .doesNotContainIgnoringCase("safe");
     }
 

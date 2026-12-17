@@ -1,6 +1,6 @@
 package com.actify.invoice.exception;
 
-/** Unknown or malformed document id, or the stored file is gone. Maps to HTTP 404. */
+/** Signals that the requested original PDF is missing or unavailable to the caller. */
 public class DocumentNotFoundException extends RuntimeException {
 
     public DocumentNotFoundException() {

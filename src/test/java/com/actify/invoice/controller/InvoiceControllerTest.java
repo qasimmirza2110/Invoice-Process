@@ -46,12 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Checks the HTTP side of the failures we can't safely trigger live:
- * provider errors, bad LLM data and unexpected crashes. The service is mocked,
- * so no Gemini call and no database are involved.
- * The former direct extraction endpoint (POST /api/invoices/extract) is gone: every request to it is refused.
- */
+/** Checks the HTTP status and error body returned when reading an invoice fails. */
 @WebMvcTest(InvoiceController.class)
 @WithInvoiceWebSecurity
 @ExtendWith(OutputCaptureExtension.class)
@@ -60,7 +55,7 @@ class InvoiceControllerTest {
     @Autowired
     private WebApplicationContext context;
 
-    // Real security filter chain: every request below is sent as a logged-in ADMIN with a CSRF token.
+    // Use a signed admin bearer token so requests go through the security filters.
     private MockMvc mockMvc;
 
     @MockBean

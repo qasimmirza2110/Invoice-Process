@@ -12,9 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Checks an email + password. Every failure looks the same to the caller (AuthenticationFailedException),
- * whether the email is unknown, the password is wrong, the account is disabled or the password is longer
- * than BCrypt can check - so nobody can find out which emails have accounts.
+ * Checks the password and account status. All credential failures return the same message to the
+ * caller.
  */
 @Service
 public class LoginService {

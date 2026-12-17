@@ -1,13 +1,15 @@
 package com.actify.invoice.config;
 
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Turns on Spring's @Scheduled support (part of spring-context, no extra library). Spring Boot runs scheduled
- * methods on ONE thread by default, so the extraction worker never processes two jobs at the same time.
+ * Runs the extraction worker on a schedule. PostgreSQL tests call the worker directly to control
+ * job order.
  */
 @Configuration
 @EnableScheduling
+@Profile("!pgtest")
 public class SchedulingConfig {
 }

@@ -26,17 +26,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The admin's intake board (GET /api/admin/intake): every batch invoice that is still being prepared for review,
- * visible from the moment the vendor's upload is accepted - also while it waits for extraction.
- *
- *  - needsAssignment: QUEUED / PROCESSING / NEEDS_REVIEW with NO reviewer, oldest first;
- *  - assigned:        the same statuses WITH a reviewer (track / reassign here);
- *  - every row says which stage it is in, its extractionState (waiting, waiting for quota, missing free-tier consent,
- *    extracting, ready for assignment / review) and, when it cannot move, why.
- * FAILED invoices keep their own admin section; the board only counts them (counts.extractionFailed).
- *
- * Assignment is allowed before extraction (ReviewAssignmentService.ASSIGNABLE); the reviewer can only EDIT once the
- * invoice is NEEDS_REVIEW. PENDING_APPROVAL / APPROVED / REJECTED / FAILED have their own admin sections.
+ * Groups outstanding invoices by whether a reviewer is assigned and explains what each invoice is
+ * waiting for.
  */
 @Service
 public class IntakeBoardService {
@@ -152,14 +143,15 @@ public class IntakeBoardService {
             r.put("status", i.getStatus());
             r.put("stage", stage(i.getStatus()));
             r.put("extractionState", extractionState(i, job, running, quotaWait, now));
-            r.put("freeTierProcessingConsent", hasFreeTierConsent(i));
+            r.put("automaticExtraction", allowsExtraction(i));
+            r.put("freeTierProcessingConsent", i.getBatch() != null && i.getBatch().isFreeTierConsent());
             r.put("uploadedAt", i.getCreatedAt());
             r.put("assignedReviewerId", i.getAssignedReviewerId());
             r.put("assignedReviewerName", i.getAssignedReviewerId() == null ? null
                     : names.getOrDefault(i.getAssignedReviewerId(), UserNames.UNKNOWN_USER));
             r.put("extractionAttempts", job == null ? null : job.getAttemptCount());
             r.put("nextAttemptAt", job == null || i.getStatus() != InvoiceStatus.QUEUED ? null : job.getNextAttemptAt());
-            r.put("blockedReason", i.getStatus() == InvoiceStatus.QUEUED && !hasFreeTierConsent(i)
+            r.put("blockedReason", i.getStatus() == InvoiceStatus.QUEUED && !allowsExtraction(i)
                     ? NO_FREE_TIER_CONSENT : blockedReason(i, job, running, idleReason, now));
             rows.add(r);
         }
@@ -188,7 +180,7 @@ public class IntakeBoardService {
             case NEEDS_REVIEW:
                 return invoice.getAssignedReviewerId() == null ? READY_FOR_REVIEWER_ASSIGNMENT : READY_FOR_REVIEW;
             default:
-                if (!hasFreeTierConsent(invoice)) {
+                if (!allowsExtraction(invoice)) {
                     return MISSING_FREE_TIER_CONSENT;
                 }
                 boolean deferredByQuota = job != null && job.getNextAttemptAt() != null && job.getNextAttemptAt().isAfter(now)
@@ -197,12 +189,10 @@ public class IntakeBoardService {
         }
     }
 
-    static final String NO_FREE_TIER_CONSENT = "Not sent to Gemini: this invoice was uploaded without free-tier "
-            + "processing consent (or before consent existed). It stays queued and is never sent; the vendor can upload "
-            + "it again in a new batch with consent if the document is non-confidential.";
+    static final String NO_FREE_TIER_CONSENT = "This batch is on hold. Its documents will not be sent to Gemini.";
 
-    private static boolean hasFreeTierConsent(Invoice invoice) {
-        return invoice.getBatch() != null && invoice.getBatch().isFreeTierConsent();
+    private static boolean allowsExtraction(Invoice invoice) {
+        return invoice.getBatch() != null && invoice.getBatch().isAutomaticExtraction();
     }
 
     /** null = nothing blocks it. Plain sentences; never a stack trace or a file path. */

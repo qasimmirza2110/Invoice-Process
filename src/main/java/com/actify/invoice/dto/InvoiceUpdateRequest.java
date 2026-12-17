@@ -9,12 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Body of PUT /api/invoices/{id}: the COMPLETE corrected invoice (every header field and the full
- * line-item list, in order) plus the version the user started from.
- *
- * This is an allowlist. id, status, versionNumber, createdAt, changedBy, source document, raw LLM
- * response, token usage... are not fields here, and sending them is rejected (400), not ignored.
- * Amounts may be sent as JSON strings ("1250.50") so the browser never turns them into floats.
+ * Carries the full corrected invoice and the version the reviewer started from. Send all lines in
+ * order. Unknown fields such as status are rejected. Decimal strings preserve the exact amounts.
  */
 public class InvoiceUpdateRequest {
 

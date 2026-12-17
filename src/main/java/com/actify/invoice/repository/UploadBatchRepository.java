@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Upload batches. A vendor only ever sees their own batches (BatchIntakeService filters by owner); the row lock
- * serialises concurrent uploads into the same batch so its file limit and counters stay exact.
+ * Locks the batch during an upload so concurrent requests cannot both take the last available
+ * slot.
  */
 public interface UploadBatchRepository extends JpaRepository<UploadBatch, Long> {
 

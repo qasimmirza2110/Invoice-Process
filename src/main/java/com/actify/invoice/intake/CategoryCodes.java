@@ -12,7 +12,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/** Listing, creating and checking invoice categories (ADMIN manages them; everyone logged in may list active ones). */
+/** Normalizes category codes and checks that a selected category is active before it can be used. */
 @Service
 public class CategoryCodes {
 

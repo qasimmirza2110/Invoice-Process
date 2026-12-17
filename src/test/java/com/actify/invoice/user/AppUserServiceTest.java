@@ -20,11 +20,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * User management rules: normalized e-mails, BCrypt hashes only, the 12-72 byte password rule (bytes, not characters;
- * never truncated), display-name rules, duplicate e-mail conflicts, token-version raises on role change / disable /
- * "log out everywhere", and that the last enabled admin can never be disabled or demoted.
- */
+/** Checks email normalization, password byte limits, hashing and account changes made by admins. */
 @ExtendWith(MockitoExtension.class)
 class AppUserServiceTest {
 

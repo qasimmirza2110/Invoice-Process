@@ -9,10 +9,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Request/response shapes of the batch API (/api/batches). Grouped in one file because they are small
- * and only used together; each one is a plain class with getters, like the other DTOs.
- */
+/** Groups the request and response types for creating batches, adding files and checking progress. */
 public final class BatchDtos {
 
     private BatchDtos() {
@@ -24,11 +21,7 @@ public final class BatchDtos {
         private String defaultCategoryCode;
         /** LOCAL (default when missing), GOOGLE_DRIVE or ONEDRIVE. A cloud source must be configured. */
         private String source;
-        /**
-         * Optional, default false. true = the uploader states that every file of this batch is authorized for the
-         * Gemini FREE tier (no personal, sensitive or confidential information; Google may use the content). Only such
-         * invoices are extracted in FREE_TIER_AUTO_QUEUE mode. Cannot be changed after the batch is created.
-         */
+        /** Legacy clients can explicitly opt out. New clients omit this field. */
         private Boolean freeTierProcessingConsent;
 
         public String getSource() { return source; }
@@ -117,6 +110,7 @@ public final class BatchDtos {
         private final int rejectedCount;
         private final LocalDateTime createdAt;
         private final LocalDateTime closedAt;
+        private final boolean automaticExtraction;
         private final boolean freeTierProcessingConsent;
         private final LocalDateTime freeTierProcessingConsentAt;
 
@@ -131,6 +125,7 @@ public final class BatchDtos {
             this.rejectedCount = b.getRejectedCount();
             this.createdAt = b.getCreatedAt();
             this.closedAt = b.getClosedAt();
+            this.automaticExtraction = b.isAutomaticExtraction();
             this.freeTierProcessingConsent = b.isFreeTierConsent();
             this.freeTierProcessingConsentAt = b.getFreeTierConsentAt();
         }
@@ -145,6 +140,7 @@ public final class BatchDtos {
         public int getRejectedCount() { return rejectedCount; }
         public LocalDateTime getCreatedAt() { return createdAt; }
         public LocalDateTime getClosedAt() { return closedAt; }
+        public boolean isAutomaticExtraction() { return automaticExtraction; }
         public boolean isFreeTierProcessingConsent() { return freeTierProcessingConsent; }
         public LocalDateTime getFreeTierProcessingConsentAt() { return freeTierProcessingConsentAt; }
     }

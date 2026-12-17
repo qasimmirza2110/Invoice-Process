@@ -1,9 +1,6 @@
 package com.actify.invoice.exception;
 
-/**
- * The stored PDF could not be written/read, or failed its SHA-256 integrity check. Maps to HTTP 500.
- * The message never contains a filesystem path, so it is safe to show to clients.
- */
+/** Reports storage or checksum failures without exposing private paths to the client. */
 public class DocumentStorageException extends RuntimeException {
 
     public DocumentStorageException(String message) {

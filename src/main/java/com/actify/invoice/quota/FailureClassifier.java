@@ -4,15 +4,7 @@ import com.actify.invoice.exception.InvoiceExtractionException;
 
 import java.util.Locale;
 
-/**
- * Decides whether a failed Gemini call should be retried. Based on Google's guidance: retry only transient
- * errors (429, 408, 5xx, network) with back-off; never retry client errors (400, 401, 403, 404...).
- *
- * A 429 can mean "too many requests this minute" (wait a little) or "daily quota used up" (wait until the
- * daily reset, midnight Pacific time). The two are told apart by the provider's error details when present
- * (a quota id containing "PerDay", or the code quota_exceeded). When the details are missing, a 429 is treated as
- * per-minute; the local daily counter in GeminiQuotaGuard and repeated 429s still stop the worker safely.
- */
+/** Separates temporary provider failures, daily quota pauses and errors that need human attention. */
 public final class FailureClassifier {
 
     public enum Decision {

@@ -1,14 +1,8 @@
 package com.actify.invoice.entity;
 
 /**
- * Business/workflow state of an invoice (invoices.status, varchar(20): every name must stay within 20 characters).
- *
- * Legacy single-file flow (POST /api/invoices/extract), unchanged:  PROCESSING -> EXTRACTED | FAILED
- * New batch workflow:
- *   QUEUED -> PROCESSING -> NEEDS_REVIEW -> PENDING_APPROVAL -> APPROVED | REJECTED
- *             PROCESSING -> QUEUED (retry / stale claim)  |  PROCESSING -> FAILED
- * The allowed moves are listed in WorkflowTransitions. Queue mechanics live in extraction_jobs,
- * the invoice content history in invoice_versions.
+ * Tracks the invoice from upload to decision. WorkflowTransitions lists the allowed moves. Older
+ * rows may use CREATED or EXTRACTED. Keep names within the 20-character database limit.
  */
 public enum InvoiceStatus {
     /** Entity default; never used by any flow. Kept so old values stay readable. */

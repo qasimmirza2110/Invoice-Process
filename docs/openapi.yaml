@@ -4,10 +4,7 @@ info:
   version: 0.0.1-SNAPSHOT
   description: |
     API-only backend for invoice upload, Gemini extraction, human review and approval.
-    Written by hand from the source code (no springdoc dependency); updated 2026-11-09 (free-tier-only Gemini queue;
-    the direct POST /api/invoices/extract was removed - PDFs enter through batch uploads, one file per request).
-    The prose reference with business rules, side effects and tests is docs/REACT_BACKEND_HANDOFF.md; if the two
-    disagree, the code is right.
+    Accepted uploads enter the extraction queue automatically.
 
     Authentication: POST /api/auth/login returns accessToken (JWT, 30 min) in the JSON body. Every other call except
     GET /api/health sends "Authorization: Bearer <accessToken>". No cookies, no CSRF token, no server session.
@@ -17,8 +14,6 @@ info:
 servers:
   - url: http://127.0.0.1:8088
     description: Local demo (loopback only)
-  - url: https://invoice-process.onrender.com
-    description: 'Render service. 2026-10-28 anonymous probe matched this Bearer build; exact deployed commit unverified (REACT_BACKEND_HANDOFF.md section 1.4). CORS not enabled there yet - use the dev proxy.'
 security:
   - bearerAuth: []
 tags:
@@ -286,16 +281,16 @@ paths:
   /api/invoices/{id}/reject:
     post:
       tags: [admin]
-      summary: 'ADMIN rejects the submitted, current version (reason required)'
+      summary: 'ADMIN rejects the submitted, current version (reason optional)'
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionRequest' } } } }
       responses: { '200': { $ref: '#/components/responses/Invoice' }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
   /api/invoices/{id}/send-back:
     post:
       tags: [admin]
-      summary: 'ADMIN returns a PENDING_APPROVAL invoice to the reviewer (reason required)'
+      summary: 'ADMIN returns a PENDING_APPROVAL invoice to the reviewer (reason optional)'
       parameters: [ { $ref: '#/components/parameters/Id' } ]
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionRequest' } } } }
+      requestBody: { required: false, content: { application/json: { schema: { $ref: '#/components/schemas/DecisionRequest' } } } }
       responses: { '200': { $ref: '#/components/responses/Invoice' }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
   /api/invoices/{id}/reopen:
     post:
@@ -545,7 +540,7 @@ components:
         label: { type: string, maxLength: 255 }
         defaultCategoryCode: { type: string, nullable: true }
         source: { type: string, enum: [LOCAL, GOOGLE_DRIVE, ONEDRIVE], default: LOCAL }
-        freeTierProcessingConsent: { type: boolean, default: false, description: "Uploader states every file of this batch has no personal, sensitive or confidential information and may be processed by the Gemini FREE tier. Only such invoices are ever sent to Gemini (free tier). An attestation, not a content check. Cannot be changed later." }
+        freeTierProcessingConsent: { type: boolean, deprecated: true, description: "Omit for automatic processing. Explicit false holds this batch. True records the original free-tier attestation." }
     BatchSummary:
       type: object
       properties:
@@ -559,7 +554,8 @@ components:
         rejectedCount: { type: integer }
         createdAt: { type: string }
         closedAt: { type: string, nullable: true }
-        freeTierProcessingConsent: { type: boolean }
+        automaticExtraction: { type: boolean }
+        freeTierProcessingConsent: { type: boolean, deprecated: true }
         freeTierProcessingConsentAt: { type: string, nullable: true }
     BatchDetail:
       type: object
@@ -595,6 +591,7 @@ components:
         source: { type: string, enum: [GOOGLE_DRIVE, ONEDRIVE] }
         label: { type: string }
         status: { type: string, enum: [NOT_CONFIGURED, CONFIGURED_NOT_LIVE_TESTED, LIVE_TESTED] }
+        enabled: { type: boolean, description: Public picker settings are complete }
         mockTested: { type: boolean }
         problems: { type: array, items: { type: string } }
         setupHint: { type: string }
@@ -758,7 +755,7 @@ components:
       type: object
       properties:
         version: { type: integer, description: 'submit/approve/reject: the exact version' }
-        reason: { type: string, description: 'required for reject, send-back, reopen, requeue' }
+        reason: { type: string, description: 'required for reopen and requeue only' }
     AssignmentRequest:
       type: object
       required: [invoiceIds]
@@ -783,7 +780,7 @@ components:
         active: { type: boolean }
         createdAt: { type: string }
     # ---- Dashboards (dashboard/DashboardService). Count maps hold only the statuses that occur: missing key = 0.
-    # Rates are fractions 0-1, or null when nothing can be divided. Card -> field: REACT_BACKEND_HANDOFF.md section 11a.
+    # Rates are fractions 0-1, or null when nothing can be divided.
     StatusCounts:
       type: object
       description: 'InvoiceStatus -> count; only statuses that occur are present (treat a missing key as 0)'
@@ -926,7 +923,7 @@ components:
                   reportedTotalTokens: { type: integer, format: int64 }
     QuotaStatus:
       type: object
-      description: 'Free-tier Gemini quota as seen by this application (counts only; Google counts per project). Budgets are limit x safety margin.'
+      description: 'Gemini quota as seen by this application (counts only; Google counts per project). Budgets are limit x safety margin.'
       properties:
         configured: { type: boolean }
         configurationProblem: { type: string, nullable: true }
@@ -956,19 +953,19 @@ components:
       properties:
         workerEnabled: { type: boolean }
         workerRunning: { type: boolean }
-        geminiMode: { type: string, enum: [NOT_CONFIRMED, FREE_TIER_AUTO_QUEUE], description: 'Free-tier queue confirmed or not (there is no paid mode; never secret)' }
+        geminiMode: { type: string, enum: [AUTO_QUEUE] }
         geminiKeyConfigured: { type: boolean, description: 'Presence only, never the value' }
         onlyInvoiceIds: { type: array, items: { type: integer, format: int64 }, deprecated: true, description: 'Always empty (the invoice-id allowlist was removed); kept for older clients' }
         idleReason: { type: string, nullable: true }
         quota: { $ref: '#/components/schemas/QuotaStatus' }
         workerState:
           type: string
-          enum: [DISABLED, GEMINI_KEY_MISSING, MODE_NOT_CONFIRMED, LIMITS_NOT_CONFIGURED, DAILY_QUOTA_PAUSED, WORKER_ERROR, WAITING_FOR_QUOTA, IDLE_NO_ELIGIBLE_INVOICE, PROCESSING_AVAILABLE]
+          enum: [GEMINI_KEY_MISSING, LIMITS_NOT_CONFIGURED, DAILY_QUOTA_PAUSED, WORKER_ERROR, WAITING_FOR_QUOTA, IDLE_NO_ELIGIBLE_INVOICE, PROCESSING_AVAILABLE]
           description: 'Why the worker is (not) moving; idleReason has the text. Treat unknown values as other'
-        eligibleQueuedInvoices: { type: integer, format: int64, description: 'QUEUED invoices with free-tier consent that can start now (count only)' }
-        deferredQueuedInvoices: { type: integer, format: int64, description: 'QUEUED invoices with free-tier consent waiting for a later time (retry back-off, 429 or daily-quota deferral)' }
+        eligibleQueuedInvoices: { type: integer, format: int64, description: 'QUEUED invoices with automatic processing that can start now (count only)' }
+        deferredQueuedInvoices: { type: integer, format: int64, description: 'QUEUED invoices with automatic processing waiting for a later time (retry back-off, 429 or daily-quota deferral)' }
         resumeAt: { type: string, nullable: true, description: 'End of a known quota wait (daily pause, 429 cool-down or pacing)' }
-        queuedWithoutFreeTierConsent: { type: integer, format: int64, description: 'QUEUED invoices uploaded without free-tier consent - never sent to Gemini' }
+        queuedWithoutFreeTierConsent: { type: integer, format: int64, description: 'Legacy name for the number of held invoices' }
         lastExtractionError: { type: string, nullable: true, description: 'Error code, invoice id and time of the last failed extraction - never a provider message, key or invoice content' }
     IntakeRow:
       type: object
@@ -981,7 +978,8 @@ components:
         status: { $ref: '#/components/schemas/InvoiceStatus' }
         stage: { type: string, enum: [WAITING_FOR_EXTRACTION, EXTRACTING, READY_FOR_REVIEW] }
         extractionState: { type: string, enum: [WAITING_FOR_EXTRACTION, WAITING_FOR_QUOTA, MISSING_FREE_TIER_CONSENT, EXTRACTING, READY_FOR_REVIEWER_ASSIGNMENT, READY_FOR_REVIEW] }
-        freeTierProcessingConsent: { type: boolean }
+        automaticExtraction: { type: boolean }
+        freeTierProcessingConsent: { type: boolean, deprecated: true }
         uploadedAt: { type: string }
         assignedReviewerId: { type: integer, format: int64, nullable: true }
         assignedReviewerName: { type: string, nullable: true }

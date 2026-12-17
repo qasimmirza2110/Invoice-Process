@@ -1,6 +1,6 @@
 package com.actify.invoice.dto;
 
-/** One problem with one input field, e.g. {"field": "items[0].quantity", "message": "items[0].quantity must be greater than 0"}. */
+/** Points to a field that needs attention, including a specific line item when applicable. */
 public class FieldErrorDto {
 
     private final String field;

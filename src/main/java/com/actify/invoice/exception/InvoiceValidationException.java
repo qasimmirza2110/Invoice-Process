@@ -5,10 +5,7 @@ import com.actify.invoice.dto.FieldErrorDto;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * The invoice values failed our business checks: either the LLM's answer, or a user's correction.
- * Maps to HTTP 422. fieldErrors is only filled for corrections (so the form can mark each field).
- */
+/** Reports the invoice fields that need correction before the operation can continue. */
 public class InvoiceValidationException extends RuntimeException {
 
     private final List<FieldErrorDto> fieldErrors;

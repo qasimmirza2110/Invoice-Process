@@ -5,7 +5,9 @@ import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
 
-/** One Clock for the whole app, so tests can control "now" (quota windows, daily resets, back-off). */
+/**
+ * Shares a clock for dashboard dates and quota windows so tests can advance time without sleeping.
+ */
 @Configuration
 public class TimeConfig {
 

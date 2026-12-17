@@ -14,10 +14,7 @@ import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 
-/**
- * "Reviewer X handles category Y" - the routing rule is DATA in this table, set by an admin.
- * An invoice may only be assigned to a reviewer who has the invoice's category here.
- */
+/** Links a reviewer to a category they are allowed to handle. */
 @Entity
 @Table(name = "reviewer_categories",
         uniqueConstraints = @UniqueConstraint(name = "uk_reviewer_categories", columnNames = {"user_id", "category_code"}))

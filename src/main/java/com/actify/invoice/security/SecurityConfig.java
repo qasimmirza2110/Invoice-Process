@@ -32,28 +32,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The single place that decides who may call which URL. Rules are checked top to bottom; the LAST rule denies
- * everything that was not explicitly allowed ("default deny").
- *
- * Authentication: every protected request carries "Authorization: Bearer <accessToken>" (the token from
- * POST /api/auth/login). See JwtBearerAuthenticationFilter. No cookie, no server session.
- *
- * Status codes:
- *  - 401: no token, or the token is invalid/expired/revoked, or the account was disabled
- *  - 403: valid token, but the role may not use this URL
- *  - 404: (from InvoiceAccessPolicy) the invoice/document exists only for other users - we don't reveal it
- *
- * CSRF protection is switched off on purpose, and only because authentication is header-only: a CSRF attack works by
- * making a victim's browser send a request that the browser authenticates AUTOMATICALLY (a cookie). Browsers never
- * add an Authorization header by themselves, so a forged cross-site request arrives without a token and gets a 401.
- * If a cookie-based login is ever added again, CSRF protection must come back with it.
- *
- * This backend is API-only: it serves no HTML pages, scripts or styles. Any URL not listed below - including "/" -
- * is denied (401 without a token, 403 with one).
- *
- * CORS: closed by default (no Access-Control-* headers, so browsers refuse cross-origin calls). The frontend then
- * runs on the same origin or behind a dev proxy (docs/react-handoff/vite.config.example.ts). INVOICE_CORS_ALLOWED_ORIGINS
- * opens it for an exact, approved list of origins - never "*", never with credentials (cookies are not used).
+ * Applies role rules in order and denies unmatched routes. The API uses bearer headers. Revisit
+ * CSRF protection if authentication ever moves to cookies.
  */
 @Configuration
 public class SecurityConfig {

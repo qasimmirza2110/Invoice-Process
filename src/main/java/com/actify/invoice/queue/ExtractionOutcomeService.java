@@ -27,11 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Writes the result of one extraction attempt, in ONE short transaction after the Gemini call:
- *  - success: data (only what fits the columns), raw answer, token usage, V1, review reasons -> NEEDS_REVIEW
- *    (EVERY new invoice goes to a human reviewer, even when all automatic checks pass);
- *  - retryable failure: back to QUEUED with a later next_attempt_at;
- *  - final failure: FAILED with a safe reason. The stored PDF is always kept, so an admin can requeue.
+ * Saves an extraction and its first review version together, or records when to retry and why the
+ * attempt failed.
  */
 @Service
 public class ExtractionOutcomeService {
@@ -119,8 +116,8 @@ public class ExtractionOutcomeService {
     }
 
     /**
-     * Gemini's per-minute rate limit (429) in the free-tier auto queue: back to the queue until nextAttemptAt without
-     * spending an attempt, so a busy free-tier minute can never turn an invoice into FAILED. Bounded by the local
+     * Gemini's per-minute rate limit (429) in the automatic queue: back to the queue until nextAttemptAt without
+     * spending an attempt, so a busy minute can never turn an invoice into FAILED. When configured, the local
      * daily budget: every refused call still counts as a request, and the daily pause stops further calls.
      */
     @Transactional

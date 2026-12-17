@@ -7,12 +7,8 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
 /**
- * Dashboard dates are BUSINESS days in Asia/Kolkata (decision D16), whatever time zone the server runs in.
- *
- * How timestamps really are stored (proven by a pgtest): Hibernate writes every LocalDateTime as UTC wall-clock time
- * (hibernate.jdbc.time_zone=UTC) and converts it back to the server's zone when reading. So a period boundary is
- * computed as an instant ("00:00 in Kolkata") and handed to Hibernate as a server-zone LocalDateTime - never written
- * into SQL as text.
+ * Uses midnight in Asia/Kolkata for dashboard days. Converts each boundary to server time before
+ * querying Hibernate.
  */
 public final class BusinessPeriod {
 

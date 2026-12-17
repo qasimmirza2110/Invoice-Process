@@ -22,7 +22,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** CORS is closed unless an exact origin list is configured, and never allows credentials or "*". */
+/**
+ * Checks that browser requests need an exact configured origin and that cookies are disabled for
+ * cross-origin requests.
+ */
 class CorsWebTest {
 
     @Test

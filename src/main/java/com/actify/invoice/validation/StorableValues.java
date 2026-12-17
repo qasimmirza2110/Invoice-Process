@@ -13,13 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Copies an extraction into the invoice columns for HUMAN REVIEW (batch workflow), even when it has problems.
- *
- * Rule: a value is stored only if its column can hold it exactly. Otherwise the column stays empty (null),
- * nothing is truncated or silently rounded, and the full original answer stays in invoices.raw_llm_response.
- *  - text that is blank / too long, an unparsable date, a non-ISO currency -> null (the validator reports why);
- *  - a number with too many digits or decimals for its numeric(p,s) column -> null + AMOUNT_OUT_OF_RANGE / AMOUNT_PRECISION.
- * (The legacy /extract flow is unchanged: it still rejects invalid extractions instead of storing them.)
+ * Keeps extracted values that fit the database columns and flags the rest for review instead of
+ * losing the whole extraction.
  */
 public final class StorableValues {
 

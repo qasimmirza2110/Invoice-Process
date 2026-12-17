@@ -1,6 +1,6 @@
 package com.actify.invoice.entity;
 
-/** OPEN: files can still be added. CLOSED: the vendor finished the upload; no more files. */
+/** Closing a batch stops new uploads. Its accepted files can still finish extraction and review. */
 public enum BatchStatus {
     OPEN,
     CLOSED

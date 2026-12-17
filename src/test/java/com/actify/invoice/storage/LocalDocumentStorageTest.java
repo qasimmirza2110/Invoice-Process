@@ -16,12 +16,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * Private PDF storage on a local folder (invoice.storage.type=local: local runs and tests). Exact bytes under a
- * generated UUID name, SHA-256 recorded and re-checked on read (tampering is detected), no overwrite of existing files,
- * no temporary file left behind, and no path other than a canonical UUID can be resolved (path traversal protection).
- * Render never uses this class: it stores PDFs in the private bucket (S3DocumentStorageTest).
- */
+/** Checks generated filenames, exact PDF bytes and checksum verification in a temporary folder. */
 class LocalDocumentStorageTest {
 
     @TempDir

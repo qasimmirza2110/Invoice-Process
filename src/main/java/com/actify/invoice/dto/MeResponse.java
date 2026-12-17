@@ -3,7 +3,7 @@ package com.actify.invoice.dto;
 import com.actify.invoice.security.AuthenticatedUser;
 import com.actify.invoice.user.Role;
 
-/** Who is logged in (GET /api/auth/me and the login response). Never contains the token. */
+/** Returns the signed-in user's identity and role without exposing account credentials. */
 public class MeResponse {
 
     private final Long id;

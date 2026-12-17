@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** One error shape for every failure, so API clients only have to handle one format. */
+/** Gives clients the same error structure for request, validation and server failures. */
 public class ErrorResponse {
 
     private final LocalDateTime timestamp;

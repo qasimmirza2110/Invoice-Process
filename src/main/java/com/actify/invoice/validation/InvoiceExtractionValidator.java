@@ -13,15 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The LLM gives us structured data, but its values are still untrusted.
- * Structured output only guarantees the JSON shape - the model can still misread a number,
- * drop a line item or return a negative amount. Business validation happens here,
- * before anything is persisted.
- *
- * All problems are collected and reported together, so one 422 response shows everything wrong.
- *  - findReasons(): every problem with a machine-readable code (used to route new invoices to review);
- *  - findProblems(): the same problems as field errors (used by the edit form);
- *  - validate(): the original single-message behaviour of the legacy extraction flow.
+ * Checks invoice dates, required values and totals after extraction and again when a reviewer
+ * submits changes.
  */
 @Component
 public class InvoiceExtractionValidator {

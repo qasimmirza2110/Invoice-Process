@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Number of V1 review reasons per invoice, for a page of the invoice list (one query instead of one per row). */
+/** Returns the number of initial review findings for each invoice on a list page. */
 @Component
 public class ReviewReasonCounts {
 

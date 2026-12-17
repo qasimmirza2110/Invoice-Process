@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Which Gemini failures are retried (transient HTTP and network errors) and which never are (client errors,
- * unusable answers), that a daily-quota 429 waits for the daily reset, and that stored error codes stay short and safe.
+ * Checks which provider errors should pause the queue, retry one job or stop processing that
+ * invoice.
  */
 class FailureClassifierTest {
 

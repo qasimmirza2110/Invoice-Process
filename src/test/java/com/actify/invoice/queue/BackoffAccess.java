@@ -1,6 +1,9 @@
 package com.actify.invoice.queue;
 
-/** Lets tests in other packages check ExtractionWorker's package-private back-off formula. */
+/**
+ * Lets integration tests check the retry delay while keeping the worker's calculation
+ * package-private.
+ */
 public final class BackoffAccess {
 
     private BackoffAccess() {

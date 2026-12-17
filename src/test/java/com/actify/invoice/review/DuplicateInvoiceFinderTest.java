@@ -17,7 +17,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The vendor-scoped business duplicate rule, without a database (the query side is covered by the pgtests). */
+/** Checks when an invoice number and seller count as a duplicate for the same vendor. */
 class DuplicateInvoiceFinderTest {
 
     private final InvoiceRepository repository = mock(InvoiceRepository.class);

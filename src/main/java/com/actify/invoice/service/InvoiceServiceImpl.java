@@ -8,13 +8,7 @@ import com.actify.invoice.versioning.InvoiceVersionWriter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The invoice detail read used by GET /api/invoices/{id}.
- *
- * There is deliberately no direct extraction here any more: the former POST /api/invoices/extract sent a PDF to Gemini
- * outside the queue (no per-batch free-tier consent, no FIFO). Every PDF now enters through a batch upload and is
- * extracted only by the queue worker (ExtractionWorker).
- */
+/** Loads the working invoice and its latest version number for the detail response. */
 @Service
 public class InvoiceServiceImpl implements InvoiceService {
 

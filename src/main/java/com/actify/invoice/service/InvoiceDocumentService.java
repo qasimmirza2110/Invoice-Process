@@ -10,7 +10,10 @@ import com.actify.invoice.storage.InvoiceDocumentStorage;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Serves a stored original PDF by its generated document id, after an integrity check. */
+/**
+ * Loads the original PDF using its stored ID and checksum after the caller's access has been
+ * checked.
+ */
 @Service
 public class InvoiceDocumentService {
 

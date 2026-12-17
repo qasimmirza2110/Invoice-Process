@@ -1,13 +1,8 @@
 package com.actify.invoice.dto;
 
 /**
- * Model and token usage of ONE extraction, as reported by Gemini in the usageMetadata of the
- * same generateContent response (no extra countTokens request).
- *
- * Every field is a nullable wrapper on purpose:
- *  - Gemini may leave a count out (e.g. thoughtsTokenCount when the model did not think);
- *  - invoices stored before this feature have no metrics at all.
- * null means "not reported", never 0. We never compute or guess a count ourselves.
+ * Records the model and token counts reported for one extraction. Some responses omit usage
+ * details.
  */
 public class TokenUsage {
 

@@ -21,22 +21,8 @@ import java.time.ZonedDateTime;
 import java.util.List;
 
 /**
- * ONE shared pacer for every Gemini call of this application (the queue worker is the only caller).
- *
- * Before a call, inside the worker's short claim transaction:
- *   1. take a PostgreSQL advisory lock, so two workers cannot both decide "there is quota left" at the same moment;
- *   2. check() - requests since the last midnight Pacific time (RPD, Google's reset time), a 60 s cool-down after a
- *      per-minute 429, requests in the last 60 s (RPM) with even spacing, and input tokens in the last 60 s (TPM)
- *      PLUS a reservation for the PDF about to be sent - each against limit x safety margin;
- *   3. recordStart() - insert the attempt row (IN_FLIGHT, with the reservation) and commit. Counting at send time
- *      means a crash still counts. The rows live in PostgreSQL: a restart never resets the counters.
- * After the call: complete() stores the outcome and the prompt / output / total token counts Gemini reported, which
- * then replace the reservation in the TPM sum.
- *
- * Honest limits of this design: it only sees THIS app's calls (Google counts per project, across all keys of that
- * project), the minute window is a rolling 60 s (Google's exact window is not documented), and tokens are an estimate
- * until Gemini reports them. A 429 from Gemini therefore always wins: it defers the queue (FailureClassifier,
- * ExtractionWorker) and never causes a tight retry loop.
+ * Uses a shared PostgreSQL lock while checking and reserving quota. Requests made outside this app
+ * can still trigger a provider limit.
  */
 @Service
 public class GeminiQuotaGuard {
@@ -138,9 +124,9 @@ public class GeminiQuotaGuard {
                 return new Check(false, "Pacing calls evenly over the minute; next call at " + earliest + ".", earliest, estimate);
             }
         }
-        long tokensLastMinute = attempts.sumInputTokensSince(model(), minuteAgo);
+        long tokensLastMinute = settings.getTpm() == null ? 0 : attempts.sumInputTokensSince(model(), minuteAgo);
         // A single invoice bigger than the whole minute budget must still be allowed once the minute is empty.
-        if (tokensLastMinute > 0 && tokensLastMinute + estimate > settings.budget(settings.getTpm())) {
+        if (settings.getTpm() != null && tokensLastMinute > 0 && tokensLastMinute + estimate > settings.budget(settings.getTpm())) {
             return new Check(false, "Input-tokens-per-minute (TPM) budget used (this PDF needs about " + estimate
                     + " tokens); waiting.", now.plusSeconds(MINUTE_WINDOW_RECHECK_SECONDS), estimate);
         }
@@ -213,7 +199,7 @@ public class GeminiQuotaGuard {
                 attempts.sumOutputTokensSince(model(), since), attempts.sumTotalTokensSince(model(), since));
         if (configured) {
             status.setExhaustion(requestsLastMinute >= settings.budget(settings.getRpm()),
-                    tokensLastMinute > 0 && tokensLastMinute + estimate > settings.budget(settings.getTpm()),
+                    settings.getTpm() != null && tokensLastMinute > 0 && tokensLastMinute + estimate > settings.budget(settings.getTpm()),
                     pausedUntil != null, rateLimitCooldownUntil(now),
                     settings.budget(settings.getRpm()), settings.budget(settings.getTpm()),
                     settings.budget(settings.getRpd()));
@@ -224,7 +210,7 @@ public class GeminiQuotaGuard {
     private LocalDateTime dailyPauseUntil(LocalDateTime now) {
         LocalDateTime since = lastDailyReset();
         boolean googleSaidDailyLimit = attempts.countOutcomeSince(model(), since, GeminiCallAttempt.Outcome.DAILY_QUOTA) > 0;
-        boolean localBudgetUsed = attempts.countStartedSince(model(), since) >= settings.budget(settings.getRpd());
+        boolean localBudgetUsed = settings.getRpd() != null && attempts.countStartedSince(model(), since) >= settings.budget(settings.getRpd());
         return googleSaidDailyLimit || localBudgetUsed ? nextDailyReset() : null;
     }
 

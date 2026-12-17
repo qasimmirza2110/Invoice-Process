@@ -8,10 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * One invoice version. The list endpoint leaves snapshot out (null, omitted from JSON);
- * the single-version endpoint includes the full snapshot.
- */
+/** Describes one saved version. Only the version detail request includes the full snapshot. */
 public class InvoiceVersionResponse {
 
     private final Long invoiceId;

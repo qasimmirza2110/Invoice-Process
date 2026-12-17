@@ -1,6 +1,6 @@
 package com.actify.invoice.entity;
 
-/** Where the data of one invoice version came from. */
+/** Explains how a snapshot was created, including the first snapshot of an older invoice. */
 public enum VersionChangeSource {
     /** V1 of a new invoice: the validated LLM extraction, exactly as first stored. */
     LLM_EXTRACTION,

@@ -18,11 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Correcting an extracted invoice and reading its version history.
- * PUT: the assigned reviewer (workflow invoices) or an admin (legacy invoices) - see InvoiceAccessPolicy.requireCanCorrect.
- * Every read asks InvoiceAccessPolicy first (404 for other users' invoices).
- */
+/** Saves corrections and lets authorized users list, open and compare earlier versions. */
 @RestController
 @RequestMapping("/api/invoices")
 public class InvoiceVersionController {

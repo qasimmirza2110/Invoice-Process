@@ -11,11 +11,7 @@ import javax.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Invoices: reads for lists and detail pages, plus the row lock every correction takes first. The owner-scoped
- * duplicate queries never compare one vendor's invoices with another vendor's, so a vendor learns nothing about
- * other vendors' uploads. Search filters are built as Specifications in InvoiceListService.
- */
+/** Reads invoice lists and details, checks vendor duplicates and locks an invoice before changes. */
 public interface InvoiceRepository extends JpaRepository<Invoice, Long>, JpaSpecificationExecutor<Invoice> {
 
     /**

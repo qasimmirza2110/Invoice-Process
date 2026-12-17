@@ -9,10 +9,7 @@ import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * The upload checks applied to every PDF (batch upload and legacy endpoint). Any openable PDF of an acceptable size is
- * accepted, whatever its name or content - there is no list of allowed files.
- */
+/** Checks which files pass the size, type and readability checks before upload. */
 class PdfFilesTest {
 
     private static MockMultipartFile file(String name, String type, byte[] bytes) {
@@ -70,15 +67,10 @@ class PdfFilesTest {
                 .hasMessage("File is too large. Maximum size is 10 MB.");
     }
 
-    /** The six samples handed to the React developer must themselves pass the upload checks. */
     @Test
-    void theSyntheticSamplePdfsInTheHandoffAreAccepted() throws Exception {
-        java.nio.file.Path folder = java.nio.file.Paths.get("docs", "react-handoff", "sample-invoices");
-        for (int i = 1; i <= 6; i++) {
-            String name = "synthetic-sample-invoice-0" + i + ".pdf";
-            byte[] bytes = java.nio.file.Files.readAllBytes(folder.resolve(name));
-            assertThat(PdfFiles.validateAndRead(file(name, "application/pdf", bytes))).as(name).isEqualTo(bytes);
-        }
+    void cloudDownloadsWithGenericBinaryContentTypeAreAccepted() throws Exception {
+        byte[] pdf = TestPdfs.onePage("Synthetic cloud invoice");
+        assertThat(PdfFiles.validateAndRead(file("cloud.pdf", "application/octet-stream", pdf))).isEqualTo(pdf);
     }
 
     @Test

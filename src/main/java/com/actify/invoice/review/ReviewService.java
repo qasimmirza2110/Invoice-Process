@@ -38,10 +38,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The reviewer's side of the workflow (all callers have passed InvoiceAccessPolicy first):
- *  - read the stored review reasons (why the invoice needs attention) and the live checks of the current data;
- *  - submit ONE exact version for admin approval. Corrections themselves go through the existing
- *    InvoiceEditService (PUT /api/invoices/{id}), which creates V2, V3... and never touches V1 or the PDF.
+ * Rechecks the assigned reviewer, version and invoice values before sending the invoice for an
+ * admin decision.
  */
 @Service
 public class ReviewService {

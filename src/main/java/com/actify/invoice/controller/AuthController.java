@@ -21,12 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 import javax.servlet.http.HttpServletRequest;
 
 /**
- * Login, "who am I" and "log out everywhere".
- *
- * Login returns the access token in the JSON body; the client sends it back as "Authorization: Bearer <token>".
- * No cookie is ever set. There is no "log out this one token" endpoint: a token is not stored on the server, so
- * logging out in one browser means the frontend forgets its in-memory token. POST /api/auth/logout-all is the real,
- * server-side revocation: it raises the user's token version, so EVERY token issued to that user so far stops working.
+ * Issues a bearer token at login, returns the current user and supports signing out on all
+ * devices.
  */
 @RestController
 @RequestMapping("/api/auth")

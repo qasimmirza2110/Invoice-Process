@@ -2,10 +2,7 @@ package com.actify.invoice.dto;
 
 import com.actify.invoice.user.Role;
 
-/**
- * Body of PUT /api/admin/users/{id}/role ({"role":"REVIEWER"}), PUT /api/admin/users/{id}/enabled ({"enabled":false})
- * and PUT /api/admin/users/{id}/display-name ({"displayName":"Sam"}). Each endpoint reads only its own field.
- */
+/** Holds the input used by the separate role, display name and account status updates. */
 public class UserUpdateRequest {
 
     private Role role;

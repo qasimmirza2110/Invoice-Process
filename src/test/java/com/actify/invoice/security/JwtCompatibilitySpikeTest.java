@@ -31,9 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Proves that Spring Security 5.7.11's JWT classes work with the nimbus-jose-jwt 9.37.4 override
- * (pom.xml) for exactly the way this app uses JWTs: HS256 only, our own issuer and audience.
- * If a future dependency change breaks any of these, this test fails before any login code does.
+ * Checks that Spring Security and the configured Nimbus library can sign and verify the tokens
+ * this API uses.
  */
 class JwtCompatibilitySpikeTest {
 

@@ -24,10 +24,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * GeminiQuotaGuard.check() with a fixed clock and a mocked attempt ledger (no database, no Gemini): each of RPM, TPM and
- * RPD stops the next call, a per-minute 429 cools the whole queue down for a minute, and the daily reset lets
- * processing resume. Limits as configured on the live service: 5 RPM / 50,000 TPM / 20 RPD x 0.8.
- * The advisory lock and the real SQL are covered by QuotaPgIntegrationTest.
+ * Uses a fixed clock and sample usage records to check minute, token and daily budgets
+ * independently.
  */
 class GeminiQuotaGuardLimitsTest {
 

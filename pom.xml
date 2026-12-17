@@ -16,8 +16,7 @@
 
 	<properties>
 		<java.version>1.8</java.version>
-		<!-- Only JDK 17 is installed on this machine. "release 8" makes javac reject
-		     anything that is not valid Java 8 (language features AND JDK APIs). -->
+		<!-- Build with JDK 17 and verify compatibility with Java 8 APIs. -->
 		<maven.compiler.release>8</maven.compiler.release>
 		<pgtest.excludedGroups>pgtest</pgtest.excludedGroups>
 		<!-- Spring Security 5.7.x (managed by Boot 2.7.18) pulls in nimbus-jose-jwt 9.22, which is affected by

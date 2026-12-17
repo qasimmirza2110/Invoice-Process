@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Append-only on purpose: it extends the bare Repository and only exposes save and reads,
- * so there is no update or delete path for a historical version anywhere in the application.
+ * Appends snapshots and looks up version history. Existing snapshots stay unchanged when new
+ * corrections are saved.
  */
 public interface InvoiceVersionRepository extends Repository<InvoiceVersion, Long> {
 

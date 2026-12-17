@@ -1,6 +1,6 @@
 package com.actify.invoice.exception;
 
-/** Maps to HTTP 404. */
+/** Returns 404 when the invoice is missing or the caller cannot view it. */
 public class InvoiceNotFoundException extends RuntimeException {
 
     public InvoiceNotFoundException(Long id) {

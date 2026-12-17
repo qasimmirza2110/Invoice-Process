@@ -14,11 +14,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The private-bucket storage used on Render, driven through the REAL AWS SDK client against FakeS3Server on 127.0.0.1.
- * Proves: path-style SigV4 requests, opaque UUID keys, no optional checksum/chunked encoding, the credentials never in
- * a URL, integrity checks on write and read, the cleanup when a write fails, that a fresh client (= a restarted or
- * redeployed app) reads the same PDF, and that a public bucket or missing settings stop the start.
- * It does not prove a Neon account works - that is the live smoke test in docs/RENDER_DEPLOYMENT.md.
+ * Exercises the AWS SDK against a local server to check private uploads, reads, cleanup and
+ * checksum failures.
  */
 class S3DocumentStorageTest {
 

@@ -4,7 +4,9 @@ import com.actify.invoice.entity.InvoiceDocument;
 
 import java.time.LocalDateTime;
 
-/** The stored original PDF of an invoice. url is the only way to fetch it (GET, served by DocumentController). */
+/**
+ * Gives the caller an authenticated PDF download route while keeping the storage location private.
+ */
 public class SourceDocumentDto {
 
     private final String id;

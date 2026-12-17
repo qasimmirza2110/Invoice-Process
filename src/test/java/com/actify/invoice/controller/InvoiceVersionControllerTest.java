@@ -47,8 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * HTTP layer of corrections and history with Spring Boot's real Jackson configuration
- * (which ignores unknown properties by default - these tests prove they still reach the service).
+ * Sends correction and history requests through Spring MVC. Unknown fields must be rejected even
+ * with Jackson's default settings.
  */
 @WebMvcTest(InvoiceVersionController.class)
 @WithInvoiceWebSecurity
@@ -57,7 +57,7 @@ class InvoiceVersionControllerTest {
     @Autowired
     private WebApplicationContext context;
 
-    // Real security filter chain: every request below is sent as a logged-in ADMIN with a CSRF token.
+    // Use a signed admin bearer token so requests go through the security filters.
     private MockMvc mockMvc;
 
     @MockBean

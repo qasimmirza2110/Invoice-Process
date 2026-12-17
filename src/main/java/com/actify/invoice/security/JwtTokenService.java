@@ -32,18 +32,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Creates and checks the login token (a JWT), which clients send as "Authorization: Bearer <token>".
- * We are both the issuer and the only consumer, so a shared
- * secret (HMAC-SHA256, "HS256") is enough. All cryptography is done by Spring Security + Nimbus,
- * never by hand. JwtCompatibilitySpikeTest proves these library classes behave as expected.
- *
- * Token contents: iss, aud, sub (user id), tv (token version), iat, exp, jti. The role is NOT in the token:
- * it is read from app_users on every request, so a role change takes effect immediately.
- *
- * Issuer and audience name this application ("Actify Invoice Process"). Encoding and decoding share the same two
- * constants, so a token is only accepted when both values match exactly. Tokens issued under the earlier project
- * identity (issuer "task8-invoice", audience "task8-web") fail this check: after the rename every user logs in once
- * more. That is intended - an old token never keeps working just because it is still signed with the same key.
+ * Signs access tokens and checks the signature, issuer, audience and expiry. The token version
+ * supports signing out on all devices.
  */
 @Component
 public class JwtTokenService {

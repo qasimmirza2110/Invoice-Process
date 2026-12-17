@@ -28,8 +28,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 /**
- * MockRestServiceServer intercepts RestTemplate calls, so these tests never hit the real
- * Gemini API (no quota used, no network needed) but still check the real request/response JSON.
+ * Intercepts HTTP requests locally to check the Gemini payload, response parsing and provider
+ * errors without spending quota.
  */
 class GeminiInvoiceExtractorTest {
 
@@ -44,7 +44,7 @@ class GeminiInvoiceExtractorTest {
     void setUp() {
         RestTemplate restTemplate = new RestTemplate();
         server = MockRestServiceServer.bindTo(restTemplate).build();
-        GeminiConfig config = new GeminiConfig("test-key", "gemini-3.5-flash-lite", "https://gemini.test/v1beta", true);
+        GeminiConfig config = new GeminiConfig("test-key", "gemini-3.5-flash-lite", "https://gemini.test/v1beta");
         extractor = new GeminiInvoiceExtractor(restTemplate, config, new ObjectMapper());
     }
 
@@ -100,7 +100,7 @@ class GeminiInvoiceExtractorTest {
                 .hasMessageContaining("429");
     }
 
-    /** Phase 3: the retry decision needs the status and the quota id, never the provider's free text. */
+    /** Only the HTTP status and quota ID are needed to decide when to retry. */
     @Test
     void dailyQuota429CarriesStatusAndQuotaIdButNoProviderText() {
         server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
@@ -205,7 +205,7 @@ class GeminiInvoiceExtractorTest {
 
     @Test
     void missingApiKeyFailsWithoutCallingGemini() {
-        GeminiConfig noKey = new GeminiConfig("", "gemini-3.5-flash-lite", "https://gemini.test/v1beta", true);
+        GeminiConfig noKey = new GeminiConfig("", "gemini-3.5-flash-lite", "https://gemini.test/v1beta");
         GeminiInvoiceExtractor extractorWithoutKey =
                 new GeminiInvoiceExtractor(new RestTemplate(), noKey, new ObjectMapper());
 

@@ -5,7 +5,7 @@ import com.actify.invoice.user.Role;
 
 import java.time.LocalDateTime;
 
-/** A user as shown to an ADMIN. The password hash and token version are never part of an API response. */
+/** Shows admins the account information they can manage while keeping password hashes private. */
 public class UserResponse {
 
     private final Long id;

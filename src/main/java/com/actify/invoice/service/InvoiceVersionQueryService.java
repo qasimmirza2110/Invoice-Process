@@ -18,7 +18,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-/** Read-only access to the stored version history. Always reads invoice_versions, never the current invoice row. */
+/** Reads saved snapshots for history and comparisons so later edits cannot change earlier results. */
 @Service
 @Transactional(readOnly = true)
 public class InvoiceVersionQueryService {

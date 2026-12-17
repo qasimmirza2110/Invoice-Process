@@ -7,12 +7,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * "Correction rate": how much reviewers changed the extracted data before submitting it. This measures human
- * EDITING, not model accuracy - a reviewer may also change a correct value, or miss a wrong one.
- *
- *   fields compared = 12 header fields + 5 fields per line item (using the longer item list of the two versions)
- *   fields changed  = changed header/item fields; an added or removed line item counts as 5 changed fields
- *   rate            = fields changed / fields compared   (over all submissions in the period)
+ * Counts changes from the original extraction to the submitted version. Each added or removed line
+ * counts as five fields. This measures editing activity.
  */
 public final class CorrectionStats {
 

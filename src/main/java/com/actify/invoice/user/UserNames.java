@@ -9,12 +9,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * The name the UI shows for a user (label): the stored display name when it is filled in, otherwise the part of the
- * e-mail address before the "@" (alex@example.test -> "alex"). The admin keeps display names meaningful on the Users
- * page (two accounts called "Administrator" would look the same). The UI shows the full e-mail as a tooltip where that
- * matters; a deleted account is shown as UNKNOWN_USER, never as a raw id.
- */
+/** Chooses a display name for API responses and falls back to the email prefix for older accounts. */
 @Component
 public class UserNames {
 

@@ -7,10 +7,7 @@ import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * One line item in a correction request. Only these five fields are accepted; anything else
- * (e.g. "id", "invoiceId") is collected in unknownFields and the request is rejected with 400.
- */
+/** Lists the line item fields a reviewer can change when saving a correction. */
 public class InvoiceItemUpdate {
 
     private String description;

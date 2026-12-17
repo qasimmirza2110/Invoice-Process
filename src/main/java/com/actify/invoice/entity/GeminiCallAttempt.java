@@ -19,12 +19,8 @@ import javax.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 
 /**
- * ONE row per real HTTP call to Gemini (made only by the queue worker). Written BEFORE the call
- * (outcome IN_FLIGHT, so a crash still counts against the quota) and completed after it.
- *
- * Token columns hold what Gemini REPORTED (usageMetadata) and stay null when it reported nothing.
- * estimated_input_tokens is this app's own guess used for pacing - never shown as real usage.
- * The invoices.*_token_count columns keep meaning "the last call of this invoice" for backward compatibility.
+ * Reserves quota before the worker calls Gemini. The worker fills in the outcome and actual token
+ * usage afterward.
  */
 @Entity
 @Table(name = "gemini_call_attempts",

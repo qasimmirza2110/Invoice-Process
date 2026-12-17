@@ -8,17 +8,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-/**
- * Creates the very first ADMIN, once, from two launch-configuration variables:
- * INVOICE_BOOTSTRAP_ADMIN_EMAIL and INVOICE_BOOTSTRAP_ADMIN_PASSWORD.
- *
- *  - Runs only if BOTH are set and NO admin exists yet; otherwise it does nothing.
- *  - The password is hashed (BCrypt) like any other; it is never logged or stored in plain text.
- *  - There is no default password anywhere in the source code.
- *
- * (This is an ApplicationRunner, which runs after startup. That is fine here: it only inserts one row.
- * It is NOT a safety guard - the schema guard is SchemaSafetyGuard, which runs before any bean exists.)
- */
+/** Creates the first administrator from environment settings only when no admin account exists. */
 @Component
 public class AdminBootstrap implements ApplicationRunner {
 

@@ -13,11 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 
-/**
- * The only way to read a stored original PDF. Files live in the private invoice.storage.dir folder, so there is no
- * direct URL and no directory listing. Access is decided through the invoice that owns the document
- * (InvoiceAccessPolicy), never by knowing the random document id alone.
- */
+/** Checks access to the invoice before returning its original PDF from private storage. */
 @RestController
 public class DocumentController {
 

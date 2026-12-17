@@ -7,19 +7,8 @@ import org.springframework.stereotype.Component;
 import java.util.Locale;
 
 /**
- * Business duplicate check ("the same invoice uploaded twice"), ALWAYS scoped to one vendor.
- *
- * Two invoices of the SAME vendor are duplicates when
- *   - their invoice numbers are equal after normalization (upper case, only A-Z and 0-9: "inv-001 " = "INV001"), and
- *   - their sellers are the same: by seller tax id when BOTH have one, otherwise by normalized seller name
- *     (lower case, punctuation and repeated spaces removed).
- * Missing invoice number or missing seller identity -> no duplicate is claimed (better a reviewer checks than a false
- * block). FAILED and REJECTED invoices do not count. Another vendor's invoices are NEVER looked at, so one vendor can
- * neither be blocked by nor learn anything about another vendor's uploads.
- *
- * The exact-file check (same SHA-256 bytes, same vendor) happens earlier, at intake (BatchIntakeService).
- * Limitation: the normalized key is computed here, not stored in its own column (that would need a schema migration);
- * with the per-vendor volumes of this app the candidate list is small.
+ * Checks invoice number and seller within the same vendor's uploads. This catches matching
+ * invoices even when their PDF bytes differ.
  */
 @Component
 public class DuplicateInvoiceFinder {

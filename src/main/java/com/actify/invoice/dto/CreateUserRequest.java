@@ -2,7 +2,7 @@ package com.actify.invoice.dto;
 
 import com.actify.invoice.user.Role;
 
-/** Body of POST /api/admin/users. Never logged: it contains the initial password. */
+/** Carries the initial account details. The request includes a password and must stay out of logs. */
 public class CreateUserRequest {
 
     private String email;

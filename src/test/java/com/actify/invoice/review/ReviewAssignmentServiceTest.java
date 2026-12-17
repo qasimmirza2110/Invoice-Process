@@ -32,8 +32,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Assignment rules: allowed before extraction (QUEUED / PROCESSING), "Assign" never silently replaces an existing
- * reviewer, "Reassign" does and leaves an audit event, every invoice gets its own honest result.
+ * Checks when an admin can assign work and when they must explicitly choose to replace a reviewer.
  */
 class ReviewAssignmentServiceTest {
 

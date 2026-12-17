@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Proves with Spring Boot's REAL config loading (not hand-merged properties) what a plain Eclipse start sees.
- * The context is empty on purpose: no SchemaSafetyGuard, no DataSource, no web server - nothing connects anywhere.
+ * Uses Spring Boot's configuration loader to check which database and storage settings a normal
+ * IDE run picks up.
  */
 class DefaultProfileBootLoadingTest {
 
@@ -53,13 +53,12 @@ class DefaultProfileBootLoadingTest {
             assertThat(env.getProperty("spring.datasource.url"))
                     .isEqualTo("jdbc:postgresql://localhost:5432/" + SchemaSafetyGuard.LOCAL_DEMO_DATABASE);
             assertThat(env.getProperty("invoice.jwt.allow-ephemeral-secret")).isEqualTo("true");
-            assertThat(env.getProperty("invoice.worker.enabled")).isEqualTo("false");
             assertThat(env.getProperty("server.address")).isEqualTo("127.0.0.1");
             assertThat(env.getProperty("server.port")).isEqualTo("8088");
         }
     }
 
-    /** The container profile: all interfaces, remote PDF storage, small pool, worker off, SchemaSafetyGuard on. */
+    /** The container profile: all interfaces, remote PDF storage, small pool, SchemaSafetyGuard on. */
     @Test
     void theRenderProfileBindsToPortAndAllInterfacesAndStaysGuarded() {
         String url = "--INVOICE_DB_URL=jdbc:postgresql://db-internal.example:5432/invoice_process_prod";
@@ -70,7 +69,6 @@ class DefaultProfileBootLoadingTest {
             assertThat(env.getProperty("server.port")).isEqualTo("10000");
             assertThat(env.getProperty("invoice.cors.allowed-origins")).isEmpty();
             assertThat(env.getProperty("invoice.jwt.allow-ephemeral-secret")).isEqualTo("false");
-            assertThat(env.getProperty("invoice.worker.enabled")).isEqualTo("false");
             assertThat(env.getProperty("invoice.legacy-extract.enabled")).isNull(); // the direct endpoint is gone
             assertThat(env.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("validate");
             assertThat(env.getProperty("invoice.storage.type")).isEqualTo("s3");
@@ -80,7 +78,6 @@ class DefaultProfileBootLoadingTest {
             assertThat(env.getProperty("spring.datasource.hikari.minimum-idle")).isEqualTo("0");
             assertThat(env.getProperty("invoice.storage.verify-on-startup")).isEqualTo("true");
             assertThat(env.getProperty("invoice.gemini.require-paid-tier")).isNull(); // no paid mode exists
-            assertThat(env.getProperty("invoice.gemini.free-tier-auto-queue-confirmed")).isEqualTo("false");
             // Not approved -> refused before any connection.
             assertThatThrownBy(() -> SchemaSafetyGuard.check(env)).hasMessageContaining("not approved");
         }
@@ -111,7 +108,6 @@ class DefaultProfileBootLoadingTest {
 
     /**
      * Render-style OS environment variables switch the owner decisions on through relaxed binding; nothing else does.
-     * The free-tier confirmation is off in every profile unless the environment sets it.
      */
     @Test
     void ownerDecisionsComeOnlyFromExplicitEnvironmentVariables() {
@@ -119,21 +115,17 @@ class DefaultProfileBootLoadingTest {
         variables.put("SPRING_PROFILES_ACTIVE", "render");
         variables.put("INVOICE_DB_URL", "jdbc:postgresql://db-internal.example:5432/invoice_process_prod");
         variables.put("INVOICE_S3_ENDPOINT", "https://storage.example.com");
-        variables.put("INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED", "true");
+        variables.put("GEMINI_API_KEY", "fake-key");
         variables.put("INVOICE_S3_BUCKET", "invoice-documents");
         variables.put("INVOICE_CORS_ALLOWED_ORIGINS", "https://invoices.example.com");
         try (ConfigurableApplicationContext context = startWithEnvironment(variables)) {
             Environment env = context.getEnvironment();
-            assertThat(env.getProperty("invoice.gemini.free-tier-auto-queue-confirmed")).isEqualTo("true");
+            assertThat(env.getProperty("gemini.api-key")).isEqualTo("fake-key");
+            assertThat(env.getProperty("gemini.model")).isEqualTo("gemini-3.5-flash-lite");
+            assertThat(env.getProperty("gemini.limits.rpm")).isEqualTo("10");
             assertThat(env.getProperty("invoice.storage.s3.endpoint")).isEqualTo("https://storage.example.com");
             assertThat(env.getProperty("invoice.storage.s3.bucket")).isEqualTo("invoice-documents");
             assertThat(env.getProperty("invoice.cors.allowed-origins")).isEqualTo("https://invoices.example.com");
-        }
-        try (ConfigurableApplicationContext context = start()) {
-            assertThat(context.getEnvironment().getProperty("invoice.gemini.free-tier-auto-queue-confirmed")).isEqualTo("false");
-        }
-        try (ConfigurableApplicationContext context = start("--spring.profiles.active=live")) {
-            assertThat(context.getEnvironment().getProperty("invoice.gemini.free-tier-auto-queue-confirmed")).isEqualTo("false");
         }
     }
 

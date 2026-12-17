@@ -1,6 +1,6 @@
 package com.actify.invoice.exception;
 
-/** Maps to HTTP 404. */
+/** Reports that the requested version does not exist for this invoice. */
 public class VersionNotFoundException extends RuntimeException {
 
     public VersionNotFoundException(Long invoiceId, int versionNumber) {

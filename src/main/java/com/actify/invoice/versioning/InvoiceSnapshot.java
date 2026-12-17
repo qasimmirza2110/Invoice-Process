@@ -5,15 +5,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The complete business content of one invoice version, stored as JSONB in invoice_versions.snapshot_data.
- * It is built field by field from the entity (never by serializing the Hibernate graph), so it has no
- * lazy proxies, database ids, raw LLM text or token metrics - only what is needed to rebuild the invoice.
- *
- * Amounts are decimal STRINGS at the database scale ("10000.00", quantity "2.000"), so trailing
- * zeros and precision survive JSON exactly. Identifiers are strings, so leading zeros survive too.
- * Line items keep their order; lineNo is the 1-based position.
- */
+/** Captures the invoice header and all line items as they were when a version was saved. */
 @JsonPropertyOrder({"schemaVersion", "invoiceNumber", "invoiceDate", "sellerName", "sellerTaxId", "buyerName",
         "buyerTaxId", "currency", "subtotal", "discountAmount", "shippingAmount", "taxAmount", "totalAmount", "items"})
 public class InvoiceSnapshot {

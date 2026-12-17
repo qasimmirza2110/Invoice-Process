@@ -39,13 +39,8 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Keeps docs/sql/invoice-process-bootstrap-schema.sql (gate G2) in step with the JPA mappings, without a database.
- *
- * Hibernate's ddl-auto=validate checks that every mapped table and column exists with a compatible type; it does
- * NOT check varchar lengths, NOT NULL or named constraints. This test checks all of them against the annotations,
- * so a field added to an entity without a matching line in the script fails here - not at the first hosted start.
- * It proves the script MATCHES the mappings; that the script RUNS on PostgreSQL is proven only by applying it to a
- * scratch database (RENDER_DEPLOYMENT.md, section 5.3).
+ * Compares the bootstrap SQL with the entity mappings so a missing column can be caught before
+ * deployment.
  */
 class SchemaBootstrapScriptTest {
 
@@ -127,13 +122,13 @@ class SchemaBootstrapScriptTest {
         }
         assertThat(countOf(upper, "BEGIN;")).isEqualTo(1);
         assertThat(countOf(upper, "COMMIT;")).isEqualTo(1);
-        // The guard runs before the first CREATE and refuses a non-empty schema and the local databases.
+        // The guard runs before the first CREATE and refuses a non-empty schema and reserved databases.
         int guard = upper.indexOf("DO $GUARD$");
         int guardEnd = upper.indexOf("$GUARD$;");
         assertThat(guard).isBetween(upper.indexOf("BEGIN;"), upper.indexOf("CREATE TABLE"));
         String guardBody = sql.substring(guard, guardEnd);
         assertThat(guardBody).contains("Actify-Internship-Invoice-Process_db", "Actify-Internship-Invoice-Process_test_db",
-                "invoice_process_local_demo_db", "invoice_process_migration_scratch_db");
+                "invoice_process_migration_scratch_db");
         // Counted from pg_catalog: information_schema hides objects this role has no privilege on.
         assertThat(guardBody).contains("pg_catalog.pg_class", "n.nspname = 'public'", "'r', 'p', 'v', 'm', 'f', 'S'")
                 .doesNotContain("information_schema");

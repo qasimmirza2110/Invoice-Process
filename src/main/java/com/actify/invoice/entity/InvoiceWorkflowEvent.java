@@ -20,9 +20,8 @@ import javax.persistence.Table;
 import java.time.LocalDateTime;
 
 /**
- * Append-only audit trail: ONE row for EVERY status change of an invoice (who, when, from, to, which version, why).
- * An approval is simply the event with to_status = APPROVED and the approved version_number.
- * The repository has no update or delete method; @Immutable stops Hibernate from issuing UPDATEs.
+ * Records who changed the status or assignment and when. An approval also records the exact
+ * version reviewed.
  */
 @Entity
 @Immutable

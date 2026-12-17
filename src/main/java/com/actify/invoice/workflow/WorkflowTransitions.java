@@ -9,20 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The allowed status changes of the batch workflow, in one table. Anything not listed is refused (HTTP 409).
- *
- *   from \ to          QUEUED  PROCESSING  NEEDS_REVIEW  PENDING_APPROVAL  APPROVED  REJECTED  FAILED
- *   (new invoice)        x
- *   QUEUED                         x                                                            (*)
- *   PROCESSING           x                     x                                                  x
- *   NEEDS_REVIEW                                              x
- *   PENDING_APPROVAL                           x                              x          x
- *   APPROVED                                   x  (reopen)
- *   REJECTED                                   x  (reopen)
- *   FAILED               x  (admin requeue)
- *
- * (*) not allowed: a queued job always goes through PROCESSING.
- * The legacy statuses CREATED and EXTRACTED are not part of this workflow; legacy invoices are never enrolled automatically.
+ * Lists the allowed next states for a batch invoice. A new upload starts at QUEUED and a failed
+ * job can be requeued by an admin.
  */
 public final class WorkflowTransitions {
 

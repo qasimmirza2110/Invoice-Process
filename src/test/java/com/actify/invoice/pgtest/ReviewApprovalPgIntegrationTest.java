@@ -21,9 +21,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Phases 4 + 5 end to end on the TEST database: category routing, admin assignment, reviewer-only corrections
- * (V2 with changed_by), the submit gate, approval pinned to the exact submitted version, reasons for
- * reject/send-back/reopen, admin requeue, and the append-only event trail.
+ * Follows a category assignment through correction, submission and admin decisions. Checks the
+ * user and version saved with each change.
  */
 class ReviewApprovalPgIntegrationTest extends AbstractQueuePgTest {
 
@@ -117,14 +116,14 @@ class ReviewApprovalPgIntegrationTest extends AbstractQueuePgTest {
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(status(id)).isEqualTo("NEEDS_REVIEW");
 
-        // ---- resubmit, then reject (reason required)
+        // ---- resubmit, then reject without a note
         actAs(reviewer);
         assertThat(send(HttpMethod.POST, "/api/invoices/" + id + "/submit", "{\"version\":2}").getStatusCode()).isEqualTo(HttpStatus.OK);
         actAs(testAdmin());
-        assertThat(send(HttpMethod.POST, "/api/invoices/" + id + "/reject", "{\"version\":2}").getStatusCode())
+        assertThat(send(HttpMethod.POST, "/api/invoices/" + id + "/reject", "{}").getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(send(HttpMethod.POST, "/api/invoices/" + id + "/reject", "{\"version\":2,\"reason\":\"Duplicate of an earlier invoice\"}")
-                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(send(HttpMethod.POST, "/api/invoices/" + id + "/reject", "{\"version\":2}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
 
         assertThat(events(id)).containsExactly(
                 "null->QUEUED by user:" + vendor.getId(),
@@ -154,7 +153,7 @@ class ReviewApprovalPgIntegrationTest extends AbstractQueuePgTest {
         assertThat(send(HttpMethod.POST, "/api/invoices/" + id + "/submit", "{\"version\":1}").getStatusCode()).isEqualTo(HttpStatus.OK);
 
         actAs(testAdmin());
-        assertThat(send(HttpMethod.POST, "/api/invoices/" + id + "/send-back", "{\"reason\":\"Check the tax id\"}").getStatusCode())
+        assertThat(send(HttpMethod.POST, "/api/invoices/" + id + "/send-back", "{}").getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         assertThat(status(id)).isEqualTo("NEEDS_REVIEW");
         assertThat(jdbc.queryForObject("select submitted_version from invoices where id = ?", Integer.class, id)).isNull();

@@ -1,6 +1,5 @@
 package com.actify.invoice.cloud;
 
-import com.actify.invoice.entity.BatchSource;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -8,7 +7,10 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The honest provider states. Nothing here talks to Google or Microsoft. */
+/**
+ * Checks which public settings each picker needs and what the API reports when a setting is
+ * missing.
+ */
 class CloudSourceSettingsTest {
 
     private static final String GOOGLE_CLIENT = "123-abc.apps.googleusercontent.com";
@@ -32,9 +34,7 @@ class CloudSourceSettingsTest {
         assertThat(all).extracting(m -> m.get("source")).containsExactly("GOOGLE_DRIVE", "ONEDRIVE");
         assertThat(all).extracting(m -> m.get("status")).containsOnly("NOT_CONFIGURED");
         assertThat(all).allSatisfy(m -> assertThat(m).doesNotContainKey("browserConfig"));
-        assertThat(s.isUsable(BatchSource.LOCAL)).isTrue();
-        assertThat(s.isUsable(BatchSource.GOOGLE_DRIVE)).isFalse();
-        assertThat(s.isUsable(BatchSource.ONEDRIVE)).isFalse();
+        assertThat(all).allSatisfy(m -> assertThat(m).containsEntry("enabled", false));
     }
 
     @Test
@@ -73,7 +73,7 @@ class CloudSourceSettingsTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> browser = (Map<String, Object>) s.describeOneDrive().get("browserConfig");
 
-        assertThat(s.isUsable(BatchSource.ONEDRIVE)).isTrue();
+        assertThat(s.describeOneDrive()).containsEntry("enabled", true);
         assertThat(browser).containsEntry("authority", "https://login.microsoftonline.com/consumers")
                 .containsEntry("pickerBaseUrl", "https://onedrive.live.com/picker")
                 .containsEntry("accountType", "PERSONAL");

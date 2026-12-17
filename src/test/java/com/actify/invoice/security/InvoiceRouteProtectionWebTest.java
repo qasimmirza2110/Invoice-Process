@@ -35,8 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Who may call the EXISTING invoice/version/PDF routes (Phase 1: legacy invoices have no owner -> ADMIN only).
- *   no login -> 401 | wrong role on a write route -> 403 | someone else's invoice/PDF -> 404 (same as "not found")
+ * Checks access to invoice data, original PDFs and version history for each role, including older
+ * invoices without an owner.
  */
 @WebMvcTest(controllers = {InvoiceController.class, InvoiceVersionController.class, DocumentController.class})
 @WithInvoiceWebSecurity
@@ -134,7 +134,7 @@ class InvoiceRouteProtectionWebTest {
         verifyNoInteractions(documentService);
     }
 
-    /** Phase 2: a vendor reads invoices it uploaded; another vendor gets the same 404 as for a missing invoice. */
+    /** A different vendor gets the same 404 as for a missing invoice. */
     @Test
     void vendorsReadTheirOwnInvoicesOnly() throws Exception {
         com.actify.invoice.user.AppUser owner = TestLogins.user(7, Role.VENDOR);

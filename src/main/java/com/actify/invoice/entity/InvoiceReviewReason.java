@@ -20,8 +20,8 @@ import javax.persistence.Table;
 import java.time.LocalDateTime;
 
 /**
- * Why an extracted invoice needs attention, as found by deterministic checks on the version it belongs to
- * (V1 = the extraction). One row per problem, so dashboards can simply GROUP BY code. Append-only.
+ * Records a validation finding against the version that produced it so later edits keep the
+ * original review history.
  */
 @Entity
 @Immutable

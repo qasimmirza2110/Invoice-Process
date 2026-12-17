@@ -4,10 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.math.BigDecimal;
 
-/**
- * One line item. Used both for reading the LLM JSON and for the API response,
- * because the fields are identical.
- */
+/** Represents one invoice line in extraction results and API responses. */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvoiceItemDto {
 

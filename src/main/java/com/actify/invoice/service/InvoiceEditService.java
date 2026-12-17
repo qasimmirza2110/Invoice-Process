@@ -17,6 +17,7 @@ import com.actify.invoice.exception.InvoiceNotFoundException;
 import com.actify.invoice.exception.InvoiceValidationException;
 import com.actify.invoice.exception.VersionConflictException;
 import com.actify.invoice.repository.InvoiceRepository;
+import com.actify.invoice.security.InvoiceAccessPolicy;
 import com.actify.invoice.validation.InvoiceExtractionValidator;
 import com.actify.invoice.versioning.FieldChange;
 import com.actify.invoice.versioning.InvoiceSnapshot;
@@ -37,13 +38,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Saves a user's correction of an extracted invoice as a new version.
- *
- * Everything happens in ONE transaction: lock the invoice row (SELECT ... FOR UPDATE), check the
- * base version, validate, update invoices/invoice_items, append the version snapshot. Any failure
- * rolls all of it back, so the current data and the history can never disagree.
- *
- * A correction never calls the LLM again and never touches the stored PDF.
+ * Locks the invoice, rechecks reviewer access and saves the correction with its version history. A
+ * save with no changes keeps the current version.
  */
 @Service
 public class InvoiceEditService {
@@ -65,12 +61,15 @@ public class InvoiceEditService {
     private final InvoiceExtractionValidator validator;
     private final InvoiceSnapshotMapper snapshotMapper;
     private final InvoiceVersionWriter versionWriter;
+    private final InvoiceAccessPolicy accessPolicy;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public InvoiceEditService(InvoiceRepository invoiceRepository, InvoiceExtractionValidator validator,
-                              InvoiceSnapshotMapper snapshotMapper, InvoiceVersionWriter versionWriter) {
+                              InvoiceSnapshotMapper snapshotMapper, InvoiceVersionWriter versionWriter,
+                              InvoiceAccessPolicy accessPolicy) {
+        this.accessPolicy = accessPolicy;
         this.invoiceRepository = invoiceRepository;
         this.validator = validator;
         this.snapshotMapper = snapshotMapper;
@@ -85,8 +84,8 @@ public class InvoiceEditService {
         // 2. Lock the invoice row; a second save of the same invoice waits here until this one commits.
         Invoice invoice = invoiceRepository.findByIdForUpdate(invoiceId)
                 .orElseThrow(() -> new InvoiceNotFoundException(invoiceId));
-        // EXTRACTED = legacy flow; NEEDS_REVIEW = workflow invoice being reviewed. WHO may edit is decided by
-        // InvoiceAccessPolicy.requireCanCorrect before this service is called.
+        // Assignment may have changed since the HTTP access check. Verify again under the row lock.
+        accessPolicy.requireCanCorrect(invoice);
         if (invoice.getStatus() != InvoiceStatus.EXTRACTED && invoice.getStatus() != InvoiceStatus.NEEDS_REVIEW) {
             throw new InvoiceNotEditableException(invoiceId, invoice.getStatus());
         }

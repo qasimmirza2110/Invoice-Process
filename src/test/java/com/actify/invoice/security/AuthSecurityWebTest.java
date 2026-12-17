@@ -45,8 +45,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The login flow and the security filter chain, with the real SecurityConfig, Bearer JWT filter, BCrypt and login
- * limiter. Only the database is replaced by a Mockito repository.
+ * Runs login requests through the security filters with real password checks, token validation and
+ * login limits.
  */
 @WebMvcTest(controllers = {AuthController.class, AdminUserController.class})
 @WithInvoiceWebSecurity

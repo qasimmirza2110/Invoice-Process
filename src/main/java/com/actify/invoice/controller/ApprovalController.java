@@ -11,10 +11,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Admin decisions (ADMIN-only, see SecurityConfig). Bodies:
- *   approve  {"version": 3, "reason": "optional note"}
- *   reject   {"version": 3, "reason": "required"}
- *   send-back / reopen / requeue  {"reason": "required"}
+ * Receives admin decisions. Approval and rejection need the submitted version. Reopening and
+ * retrying also need a reason.
  */
 @RestController
 @RequestMapping("/api/invoices/{id}")
@@ -36,9 +34,9 @@ public class ApprovalController {
         return approvalService.reject(id, body.getVersion(), body.getReason());
     }
 
-    @PostMapping(value = "/send-back", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public InvoiceResponse sendBack(@PathVariable Long id, @RequestBody DecisionRequest body) {
-        return approvalService.sendBack(id, body.getReason());
+    @PostMapping("/send-back")
+    public InvoiceResponse sendBack(@PathVariable Long id, @RequestBody(required = false) DecisionRequest body) {
+        return approvalService.sendBack(id, body == null ? null : body.getReason());
     }
 
     @PostMapping(value = "/reopen", consumes = MediaType.APPLICATION_JSON_VALUE)

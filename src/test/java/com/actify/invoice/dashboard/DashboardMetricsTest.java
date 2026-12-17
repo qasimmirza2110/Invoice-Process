@@ -13,7 +13,7 @@ import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Metric formulas and business-day boundaries, without a database. */
+/** Checks dashboard calculations and which business day includes a record near midnight. */
 class DashboardMetricsTest {
 
     @Test

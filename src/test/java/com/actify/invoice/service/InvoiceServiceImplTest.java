@@ -20,8 +20,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 /**
- * The invoice detail read (InvoiceServiceImpl). There is no direct extraction any more: PDFs are extracted only by the
- * queue worker (ExtractionWorker, covered by its own tests and the PostgreSQL integration tests).
+ * Checks how the detail endpoint reads the latest stored values without starting another
+ * extraction.
  */
 @ExtendWith(MockitoExtension.class)
 class InvoiceServiceImplTest {

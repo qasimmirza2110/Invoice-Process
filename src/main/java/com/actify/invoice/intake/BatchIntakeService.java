@@ -6,7 +6,6 @@ import com.actify.invoice.dto.BatchDtos.BatchSummary;
 import com.actify.invoice.dto.BatchDtos.FileIntakeResponse;
 import com.actify.invoice.dto.BatchDtos.RejectedFile;
 import com.actify.invoice.dto.FieldErrorDto;
-import com.actify.invoice.cloud.CloudSourceSettings;
 import com.actify.invoice.entity.BatchSource;
 import com.actify.invoice.entity.BatchStatus;
 import com.actify.invoice.entity.ExtractionJob;
@@ -47,22 +46,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Batch upload: a vendor opens a batch, then sends its PDFs ONE PER REQUEST (so 100 files never become one
- * 1 GB request), then closes it. Gemini is NOT called here - an accepted file only waits in the queue.
- *
- * Accepting one file:
- *   1. checks: batch is mine and OPEN, fewer than 100 accepted, top-level file only, real PDF, not my duplicate;
- *   2. the PDF is written to private storage FIRST (a file write cannot join a database transaction);
- *   3. ONE short transaction: document row + invoice (QUEUED) + extraction job + first workflow event;
- *   4. if that transaction fails, the stored file is deleted again (compensation). If the process dies between
- *      2 and 3, an orphan file can remain. SQL cannot see the disk: finding one means comparing the files in the
- *      storage folder with the invoice_documents ids (files are named {id}.pdf; a manual check, no tool for it yet).
- * A rejected file never becomes an invoice; its name and reason are recorded on the batch.
- * Any real invoice PDF that passes PdfFiles is accepted: there is no list of allowed files or vendors' e-mail domains.
+ * Validates and stores each PDF before creating the invoice and job in one transaction. A vendor
+ * lock prevents concurrent uploads from passing the same duplicate check.
  */
 @Service
 public class BatchIntakeService {
@@ -80,7 +70,6 @@ public class BatchIntakeService {
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
     private final CategoryCodes categoryCodes;
-    private final CloudSourceSettings cloudSources;
     private final int maxAttempts;
 
     @PersistenceContext
@@ -90,7 +79,7 @@ public class BatchIntakeService {
                               InvoiceDocumentRepository documentRepository, ExtractionJobRepository jobRepository,
                               InvoiceDocumentStorage documentStorage, WorkflowService workflow,
                               CurrentUserService currentUser, TransactionTemplate transactionTemplate,
-                              ObjectMapper objectMapper, CategoryCodes categoryCodes, CloudSourceSettings cloudSources,
+                              ObjectMapper objectMapper, CategoryCodes categoryCodes,
                               @Value("${invoice.worker.max-attempts:3}") int maxAttempts) {
         this.batchRepository = batchRepository;
         this.invoiceRepository = invoiceRepository;
@@ -102,7 +91,6 @@ public class BatchIntakeService {
         this.transactionTemplate = transactionTemplate;
         this.objectMapper = objectMapper;
         this.categoryCodes = categoryCodes;
-        this.cloudSources = cloudSources;
         this.maxAttempts = maxAttempts;
     }
 
@@ -115,26 +103,22 @@ public class BatchIntakeService {
 
     @Transactional
     public BatchSummary createBatch(String label, String defaultCategoryCode, String source) {
-        return createBatch(label, defaultCategoryCode, source, false);
+        return createBatch(label, defaultCategoryCode, source, null);
     }
 
     /**
-     * @param source          LOCAL (default), GOOGLE_DRIVE or ONEDRIVE; one source per batch, cloud ones only when
-     *                        configured.
-     * @param freeTierConsent the uploader's explicit free-tier statement (UploadBatch); fixed for the batch's lifetime
+     * @param source          LOCAL (default), GOOGLE_DRIVE or ONEDRIVE; one source per batch.
+     * @param freeTierConsent legacy request value, null for automatic extraction
      */
     @Transactional
-    public BatchSummary createBatch(String label, String defaultCategoryCode, String source, boolean freeTierConsent) {
+    public BatchSummary createBatch(String label, String defaultCategoryCode, String source, Boolean freeTierConsent) {
         AuthenticatedUser user = currentUser.require();
         BatchSource batchSource = parseSource(source);
         if (batchSource == null) {
             throw new InvalidRequestException("source must be LOCAL, GOOGLE_DRIVE or ONEDRIVE",
                     Collections.singletonList(new FieldErrorDto("source", "source must be LOCAL, GOOGLE_DRIVE or ONEDRIVE")));
         }
-        if (!cloudSources.isUsable(batchSource)) {
-            throw new InvalidRequestException(batchSource + " is not configured on this server",
-                    Collections.singletonList(new FieldErrorDto("source", batchSource + " is not configured on this server")));
-        }
+        // Source is a label. A browser with its own OAuth setup can also supply the PDF bytes.
         String cleanLabel = label == null || label.trim().isEmpty() ? null : label.trim();
         if (cleanLabel != null && cleanLabel.length() > 255) {
             cleanLabel = cleanLabel.substring(0, 255);
@@ -142,8 +126,8 @@ public class BatchIntakeService {
         String category = categoryCodes.requireActiveOrNull(defaultCategoryCode);
         AppUser owner = entityManager.find(AppUser.class, user.getId());
         UploadBatch batch = batchRepository.save(new UploadBatch(owner, batchSource, cleanLabel, category, freeTierConsent));
-        log.info("Batch {} ({}) created by user {} (freeTierConsent={})", batch.getId(), batchSource, user.getId(),
-                freeTierConsent);
+        log.info("Batch {} ({}) created by user {} (automaticExtraction={})", batch.getId(), batchSource, user.getId(),
+                batch.isAutomaticExtraction());
         return new BatchSummary(batch);
     }
 
@@ -179,15 +163,13 @@ public class BatchIntakeService {
         }
         Map<InvoiceStatus, Long> counts = new EnumMap<>(InvoiceStatus.class);
         List<BatchInvoice> invoices = new ArrayList<>();
+        Map<Long, Long> positions = new HashMap<>();
+        for (Object[] row : jobRepository.queuePositions(batchId, LocalDateTime.now())) {
+            positions.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+        }
         for (Invoice invoice : invoiceRepository.findByBatchIdOrderByIdAsc(batchId)) {
             counts.merge(invoice.getStatus(), 1L, Long::sum);
-            Long position = null;
-            if (invoice.getStatus() == InvoiceStatus.QUEUED) {
-                ExtractionJob job = jobRepository.findById(invoice.getId()).orElse(null);
-                if (job != null) {
-                    position = jobRepository.countQueuedAhead(job.getQueuedAt(), invoice.getId()) + 1;
-                }
-            }
+            Long position = invoice.getStatus() == InvoiceStatus.QUEUED ? positions.get(invoice.getId()) : null;
             invoices.add(new BatchInvoice(invoice.getId(), invoice.getSourceFileName(), invoice.getStatus(), position,
                     invoice.getStatus() == InvoiceStatus.FAILED ? invoice.getFailureReason() : null, invoice.getCreatedAt()));
         }

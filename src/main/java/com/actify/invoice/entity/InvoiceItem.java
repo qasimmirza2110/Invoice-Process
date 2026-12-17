@@ -12,10 +12,8 @@ import javax.persistence.Table;
 import java.math.BigDecimal;
 
 /**
- * One line item of an invoice (description, quantity, unit price, tax rate, line total), stored in invoice_items
- * and owned by its Invoice. A correction always sends the complete item list; InvoiceEditService matches rows by
- * position (updates existing rows, adds or removes the difference). Earlier lists remain visible in the invoice's
- * version snapshots.
+ * Stores a single line on the current invoice, including its quantity, price and tax rate. Edits
+ * match lines by position. Version snapshots keep each earlier list.
  */
 @Entity
 @Table(name = "invoice_items")

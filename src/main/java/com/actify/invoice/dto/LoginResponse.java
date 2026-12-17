@@ -2,11 +2,7 @@ package com.actify.invoice.dto;
 
 import java.time.Instant;
 
-/**
- * Answer of POST /api/auth/login. The client keeps accessToken in memory and sends it as
- * "Authorization: Bearer <accessToken>" on every other call. "user" has exactly the shape of GET /api/auth/me.
- * Never logged (it contains the token).
- */
+/** Returns the access token, its expiry and the user details needed after login. */
 public class LoginResponse {
 
     private final String accessToken;

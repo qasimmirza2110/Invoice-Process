@@ -40,21 +40,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * invoice.storage.type=s3 (set by the render profile): original PDFs in a PRIVATE S3-compatible bucket - Neon Object
- * Storage on the free stack - so they survive Render Free restarts, deploys and spin-downs.
- *
- * - Object key: "{key-prefix}{uuid}.pdf". The uuid is generated here and is also the invoice_documents id, so no extra
- *   column is needed and the client's file name never reaches the key.
- * - Never overwrite: a HEAD before each PUT (a random UUID makes a clash practically impossible anyway).
- * - Integrity: the SHA-256 travels as object metadata, is compared with a HEAD right after the PUT, and the bytes are
- *   re-hashed against the database value on every read.
- * - The bucket must be private. verifyReady() refuses to start when an unauthenticated GET can read an object.
- *   No URL to the bucket is ever returned to a client; downloads go through DocumentController after the access
- *   checks. The credentials live only in environment variables and are never logged.
- * - Neon specifics (docs checked 2026-10-28): SigV4 only, path-style addressing only. Optional request checksums and
- *   "aws-chunked" streaming uploads are switched off, so a PUT is a plain body with Content-Length - the same wire
- *   format as boto3 / the AWS CLI, which Neon documents as supported. The SHA-256 above is our own end-to-end check.
- * - Timeouts and a small retry budget keep a slow or unreachable store from hanging an upload thread.
+ * Stores originals in a private S3-compatible bucket so Render restarts leave them intact. Reads
+ * verify the bytes against the saved checksum. Use path-style addressing for compatible endpoints.
  */
 @Component
 @ConditionalOnProperty(name = "invoice.storage.type", havingValue = "s3")

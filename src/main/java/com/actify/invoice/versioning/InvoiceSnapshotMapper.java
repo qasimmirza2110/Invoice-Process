@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Builds snapshots, converts them to/from JSON and compares two of them. */
+/** Converts invoice values to snapshots and compares two snapshots field by field. */
 @Component
 public class InvoiceSnapshotMapper {
 

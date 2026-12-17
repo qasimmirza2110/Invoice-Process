@@ -1,6 +1,6 @@
 package com.actify.invoice.validation;
 
-/** One problem found in an extracted invoice: a code for counting, the field it is about, and a readable message. */
+/** Describes a field that needs attention and the check that flagged it. */
 public final class ReviewReason {
 
     private final ReviewReasonCode code;

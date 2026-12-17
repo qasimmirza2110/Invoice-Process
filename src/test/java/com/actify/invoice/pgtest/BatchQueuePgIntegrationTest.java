@@ -48,9 +48,8 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 
 /**
- * Phase 2 against the TEST database: batch intake, ownership, the PostgreSQL queue (FIFO, SKIP LOCKED,
- * stale-claim recovery) and routing every extracted invoice to NEEDS_REVIEW with reason codes.
- * The LLM is a Mockito mock; the worker is called directly (it is disabled as a background job).
+ * Checks upload ownership, FIFO claims, locked rows and recovery when a worker stops during
+ * extraction.
  */
 class BatchQueuePgIntegrationTest extends AbstractQueuePgTest {
 
@@ -249,13 +248,13 @@ class BatchQueuePgIntegrationTest extends AbstractQueuePgTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<List<Long>> first = pool.submit(() -> transactionTemplate.execute(s -> {
-                List<Long> ids = jobRepository.lockNextFreeTierEligible(LocalDateTime.now());
+                List<Long> ids = jobRepository.lockNextEligible(LocalDateTime.now());
                 firstHoldsLock.countDown();
                 await(secondDone);          // keep the row lock until the second claim has run
                 return ids;
             }));
             assertThat(firstHoldsLock.await(20, TimeUnit.SECONDS)).isTrue();
-            Future<List<Long>> second = pool.submit(() -> transactionTemplate.execute(s -> jobRepository.lockNextFreeTierEligible(LocalDateTime.now())));
+            Future<List<Long>> second = pool.submit(() -> transactionTemplate.execute(s -> jobRepository.lockNextEligible(LocalDateTime.now())));
             List<Long> secondIds = second.get(20, TimeUnit.SECONDS); // must NOT wait for the first lock
             secondDone.countDown();
             List<Long> firstIds = first.get(20, TimeUnit.SECONDS);

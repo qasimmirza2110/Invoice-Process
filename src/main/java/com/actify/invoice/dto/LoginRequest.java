@@ -1,6 +1,6 @@
 package com.actify.invoice.dto;
 
-/** Body of POST /api/auth/login. Never logged: it contains the password. */
+/** Carries the email and password for a single login attempt. Never log the request body. */
 public class LoginRequest {
 
     private String email;

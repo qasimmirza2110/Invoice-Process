@@ -11,8 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * What the API returns. We never return the JPA entity directly, and the raw LLM
- * response stays in the database only (it is for debugging, not for API clients).
+ * Builds the invoice detail response from the current values, version number and original document
+ * reference.
  */
 public class InvoiceResponse {
 

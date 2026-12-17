@@ -13,12 +13,8 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * The upload checks for one PDF, shared by the legacy single-file endpoint and the batch intake,
- * so both apply exactly the same rules (OWASP file upload: size, extension, type, real signature, and the file must
- * really open as a PDF with at least one page).
- *
- * Any real invoice PDF that passes these checks is accepted - there is no list of "allowed" files. These checks are
- * NOT a virus scan: they only make sure the file is a readable PDF of an acceptable size.
+ * Checks size, name, type and PDF structure before storage. Opening the document with PDFBox
+ * checks readability only.
  */
 public final class PdfFiles {
 

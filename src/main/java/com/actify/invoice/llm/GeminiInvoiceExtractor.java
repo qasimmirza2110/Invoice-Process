@@ -29,20 +29,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 /**
- * Calls the Gemini generateContent REST API with the invoice PDF.
- *
- * Keep Gemini-specific request construction here so the service layer
- * does not need to know how the external provider expects the PDF.
- *
- * Request format (from https://ai.google.dev/api/generate-content):
- *   POST {baseUrl}/models/{model}:generateContent      header: x-goog-api-key
- *   contents[0].parts = [ {text: prompt}, {inlineData: {mimeType: application/pdf, data: base64}} ]
- *   generationConfig.responseFormat.text = {mimeType: APPLICATION_JSON, schema: <JSON schema>}
- * Response: the JSON we asked for is a string in candidates[0].content.parts[].text;
- *           token usage is in usageMetadata and the model version in modelVersion.
- *
- * The whole PDF (every page) goes in one inlineData part. Gemini reads embedded text and
- * scanned/image pages itself (native PDF vision) - this app does no OCR or page splitting.
+ * Sends the whole PDF with the extraction prompt and JSON schema. Reads the returned invoice
+ * fields and usage from the same response.
  */
 @Component
 public class GeminiInvoiceExtractor implements LlmInvoiceExtractor {
@@ -78,13 +66,6 @@ public class GeminiInvoiceExtractor implements LlmInvoiceExtractor {
                     "Gemini API key is not configured. Set the GEMINI_API_KEY environment variable.",
                     InvoiceExtractionException.Kind.CONFIGURATION, null, null, null, null);
         }
-        // Backstop for every caller (worker and legacy endpoint): nothing leaves this server before the data policy
-        // allows it (GeminiConfig).
-        if (!geminiConfig.isDocumentSendingAllowed()) {
-            throw new InvoiceExtractionException(geminiConfig.getBlockedReason(),
-                    InvoiceExtractionException.Kind.CONFIGURATION, null, null, null, null);
-        }
-
         String url = geminiConfig.getBaseUrl() + "/models/" + geminiConfig.getModel() + ":generateContent";
 
         // Key goes in a header, not in the URL, so it can't leak through URL/access logs.
@@ -214,24 +195,10 @@ public class GeminiInvoiceExtractor implements LlmInvoiceExtractor {
         }
     }
 
-    /**
-     * Builds a safe client message from a Gemini HTTP error. The provider's own error text
-     * is logged for us to debug, but never passed on to the API client.
-     */
+    /** Provider error bodies can contain user data. Log only the HTTP status. */
     private String describeProviderError(HttpStatusCodeException e) {
         int status = e.getRawStatusCode();
-
-        String providerMessage = "";
-        try {
-            providerMessage = objectMapper.readTree(e.getResponseBodyAsString()).path("error").path("message").asText("");
-        } catch (JsonProcessingException ignored) {
-            // Body was not JSON - nothing extra to log.
-        }
-        if (providerMessage.length() > 300) {
-            providerMessage = providerMessage.substring(0, 300) + "...";
-        }
-        log.warn("Gemini returned HTTP {}: {}", status, providerMessage);
-
+        log.warn("Gemini returned HTTP {}", status);
         if (status == 429) {
             return "Gemini free-tier rate limit or quota reached (HTTP 429). Wait a minute and try again.";
         }
@@ -239,7 +206,7 @@ public class GeminiInvoiceExtractor implements LlmInvoiceExtractor {
             return "Gemini rejected the API key or the project has no access (HTTP " + status + ")";
         }
         if (status == 400) {
-            return "Gemini rejected the request (HTTP 400). See server log for details.";
+            return "Gemini rejected the request (HTTP 400). Check the request format and model.";
         }
         return "Gemini request failed with HTTP " + status;
     }

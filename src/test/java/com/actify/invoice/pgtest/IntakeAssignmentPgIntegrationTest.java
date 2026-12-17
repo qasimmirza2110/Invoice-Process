@@ -20,11 +20,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Admin intake board and the assignment lifecycle against the TEST database (LLM mocked, worker called directly):
- * upload -> visible on the board at once -> assigned while still QUEUED -> leaves "needs assignment" -> reviewer sees it
- * read-only -> extraction -> editable for that reviewer; original PDF byte-identical throughout; duplicate matrix.
- */
+/** Follows uploaded invoices through the admin intake board, assignment and reassignment. */
 class IntakeAssignmentPgIntegrationTest extends AbstractQueuePgTest {
 
     private AppUser vendor;

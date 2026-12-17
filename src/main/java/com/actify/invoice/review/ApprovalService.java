@@ -23,13 +23,8 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 
 /**
- * The admin's decisions (ADMIN-only URLs). Each one locks the invoice row, checks the status through
- * WorkflowService (409 when not allowed) and writes one append-only workflow event with the admin, the version
- * and the reason. Earlier decisions are never edited: a reopened invoice keeps its old APPROVED event in history.
- *
- * Approval is tied to ONE exact version: the version the admin saw must equal the version the reviewer submitted
- * AND the invoice's current version (409 otherwise). An APPROVED invoice means "a person approved this saved
- * version" - not "Gemini was accurate".
+ * Locks the invoice and checks the submitted version before approval or rejection. Returning it
+ * clears the submission for another review.
  */
 @Service
 public class ApprovalService {
@@ -63,7 +58,7 @@ public class ApprovalService {
 
     @Transactional
     public InvoiceResponse reject(Long invoiceId, Integer version, String reason) {
-        String why = requireReason(reason);
+        String why = optional(reason, "Rejected");
         Invoice invoice = lock(invoiceId);
         int current = requireSubmittedVersion(invoice, version);
         workflow.transition(invoice, InvoiceStatus.REJECTED, actor(), version, why);
@@ -73,7 +68,7 @@ public class ApprovalService {
     /** PENDING_APPROVAL -> NEEDS_REVIEW: the reviewer must look again; the submission is cleared. */
     @Transactional
     public InvoiceResponse sendBack(Long invoiceId, String reason) {
-        String why = requireReason(reason);
+        String why = optional(reason, "Returned for review");
         Invoice invoice = lock(invoiceId);
         if (invoice.getStatus() != InvoiceStatus.PENDING_APPROVAL) {
             throw new WorkflowConflictException("Only an invoice waiting for approval can be sent back (it is " + invoice.getStatus() + ").");

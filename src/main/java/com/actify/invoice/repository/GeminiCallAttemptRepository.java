@@ -10,10 +10,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * The ledger of every Gemini call this application started (one GeminiCallAttempt row per call, whatever its
- * outcome). GeminiQuotaGuard counts these rows to stay inside the per-minute and per-day limits, and the dashboards
- * report token usage from them. All quota queries are per model, because Google counts limits per project and model.
- * The rows live in PostgreSQL, so a restart of the service never resets the application-side counters.
+ * Counts requests and tokens by model so quota checks still include attempts made before a
+ * restart.
  */
 public interface GeminiCallAttemptRepository extends JpaRepository<GeminiCallAttempt, Long> {
 

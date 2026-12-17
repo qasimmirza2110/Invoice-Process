@@ -13,9 +13,8 @@ import com.actify.invoice.user.Role;
 import java.util.Map;
 
 /**
- * Role dashboards. Each user may only open the dashboard of their own role (403 otherwise); every number inside is
- * already scoped to that user (vendor: own uploads, reviewer: own assignments, admin: everything).
- * ?days=N: the last N business days in Asia/Kolkata including today (1-90, default 7).
+ * Routes each role to its own dashboard. The service limits the results to the signed-in user's
+ * scope.
  */
 @RestController
 @RequestMapping("/api/dashboard")

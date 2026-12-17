@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Invoice Process - API Verification",
-    "description": "Actify Invoice Process - API verification collection (API-only backend; no web pages are served).\n\nNOT LIVE-TESTED: this collection was updated on 2026-10-28 for the Bearer-token release, from the source code and\nthe automated tests; it has not yet been run against a running application.\n\nAuthentication: \"00 - Login\" first. POST /api/auth/login returns {accessToken, tokenType: \"Bearer\", expiresIn,\nexpiresAt, user}; its test script stores accessToken in the collection variable accessToken (at run time only - the\nexported file keeps it empty). The collection pre-request script sends \"Authorization: Bearer {{accessToken}}\" on\nevery request that does not set its own Authorization header. No cookie and no CSRF header are used. Tokens expire\nafter 30 minutes: run \"00 - Login\" again.\nSet adminEmail / adminPassword in the environment (a TEST admin only - never a real person's account).\n\nSafety:\n- Read-only, safe to repeat: 00, 01, 05, 07, 11 and 10a/10-0/10f/10g/10h.\n- WRITES data (no Gemini call): 02 (creates a batch and stores a PDF), 04 (records rejected files on that batch),\n  08 (stores a second PDF and closes the batch), 10b (new invoice version). Run them manually against a demo or\n  test database only.\n- No request calls Gemini. Extraction happens only in the server's background worker, which is OFF unless the\n  server owner enables it (INVOICE_WORKER_ENABLED + GEMINI_API_KEY + limits). Enabling it is a separate, approved\n  step; folders 03 and 09 then show extraction results, otherwise the invoices simply stay QUEUED.\n- The legacy POST /api/invoices/extract endpoint is not used: it answers 409 in the local demo and on Render.\n\nFiles: folder 02 uploads docs/react-handoff/sample-invoices/synthetic-sample-invoice-01.pdf (synthetic, in the\nrepository; each vendor can upload it once). The other PDF fixtures (samples/*, postman/fixtures/*) are NOT in the\nrepository. Provide your own SYNTHETIC files under those names and set Postman Settings > General > Working directory to the project folder. oversized.pdf must\nbe larger than 10 MB. No Gemini key is needed or stored here: the backend owns it.",
+    "description": "Local API checks. Run 00 - Login first with a disposable test account. Use only synthetic PDFs. Uploads automatically go to Gemini when the server has an API key. Supply your own samples in samples/ and postman/fixtures/. Never export real tokens or passwords.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -251,8 +251,8 @@
       ]
     },
     {
-      "name": "02 - Batch upload (WRITES: batch + stored PDF; no Gemini call - run manually)",
-      "description": "The supported upload flow (VENDOR or ADMIN). Creates a batch and uploads samples/sample-invoice.pdf. The server stores the PDF privately and queues the invoice (status QUEUED); nothing calls Gemini here. Re-running uploads the same bytes again, which the server refuses as DUPLICATE_FILE (422) - both outcomes are accepted by the tests. Run against a demo or test database only.",
+      "name": "02 - Batch upload (WRITES: batch + stored PDF; automatic extraction)",
+      "description": "The supported upload flow (VENDOR or ADMIN). Creates a batch and uploads samples/sample-invoice.pdf. The server stores the PDF privately and queues the invoice (status QUEUED); the worker automatically calls Gemini when a key is set. Re-running uploads the same bytes again, which the server refuses as DUPLICATE_FILE (422) - both outcomes are accepted by the tests. Run against a demo or test database only.",
       "item": [
         {
           "name": "POST create batch",
@@ -339,7 +339,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": "docs/react-handoff/sample-invoices/synthetic-sample-invoice-01.pdf"
+                  "src": "samples/sample-invoice.pdf"
                 }
               ]
             },
@@ -380,7 +380,7 @@
     },
     {
       "name": "03 - Invoice retrieval (read-only)",
-      "description": "Reads {{invoiceId}} accepted by folder 02. Status is QUEUED until the server's extraction worker runs (it is off by default); after a successful extraction it is NEEDS_REVIEW. No Gemini call.",
+      "description": "Reads {{invoiceId}} accepted by folder 02. Status is QUEUED until the server's extraction worker runs; after a successful extraction it is NEEDS_REVIEW. No Gemini call.",
       "item": [
         {
           "name": "GET invoice by id",
@@ -898,8 +898,8 @@
       ]
     },
     {
-      "name": "08 - Multi-page PDF upload (WRITES: stored PDF; no Gemini call - run manually)",
-      "description": "Uploads samples/sample-invoice-multipage-mixed.pdf (SYNTHETIC: page 1 text, page 2 a scanned-style image with the only USB-C Cable line) into the folder-02 batch, then closes the batch. The extraction itself happens only if the server owner has enabled the worker; folder 09 then checks the result.",
+      "name": "08 - Multi-page PDF upload (WRITES: stored PDF; automatic extraction)",
+      "description": "Uploads samples/sample-invoice-multipage-mixed.pdf (SYNTHETIC: page 1 text, page 2 a scanned-style image with the only USB-C Cable line) into the folder-02 batch, then closes the batch. The extraction itself happens when a Gemini key is configured; folder 09 then checks the result.",
       "item": [
         {
           "name": "POST upload multi-page PDF",

@@ -2,10 +2,7 @@ package com.actify.invoice.quota;
 
 import java.time.LocalDateTime;
 
-/**
- * The Gemini pacing state for the admin dashboard. "usedToday" counts calls since the last midnight Pacific time,
- * because that is when Google resets the daily quota. All counts are this application's own calls only.
- */
+/** Reports recent usage, the configured budgets and when the next known quota pause ends. */
 public class QuotaStatus {
 
     private final boolean configured;
@@ -78,7 +75,7 @@ public class QuotaStatus {
 
     /** Which budget currently stops new calls; the budgets are limit x safety margin (what the worker really uses). */
     public void setExhaustion(boolean minuteRequests, boolean minuteTokens, boolean daily, LocalDateTime cooldownUntil,
-                              int rpmBudget, int tpmBudget, int rpdBudget) {
+                              int rpmBudget, Integer tpmBudget, Integer rpdBudget) {
         this.minuteRequestBudgetExhausted = minuteRequests;
         this.minuteTokenBudgetExhausted = minuteTokens;
         this.dailyBudgetExhausted = daily;

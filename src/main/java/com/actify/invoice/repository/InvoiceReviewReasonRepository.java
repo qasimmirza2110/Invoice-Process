@@ -7,7 +7,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
-/** Append-only: only save and reads. */
+/** Stores and retrieves validation findings for the invoice version being reviewed. */
 public interface InvoiceReviewReasonRepository extends Repository<InvoiceReviewReason, Long> {
 
     InvoiceReviewReason save(InvoiceReviewReason reason);

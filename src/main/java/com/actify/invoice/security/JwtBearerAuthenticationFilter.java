@@ -22,22 +22,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Runs once per request: "Authorization: Bearer <token>" header -> verified JWT -> user row from the database ->
- * "logged in".
- *
- *  1. No Authorization header, another scheme (e.g. "Basic"), or a public endpoint such as POST /api/auth/login:
- *     do nothing; the URL rules decide (usually 401).
- *  2. "Bearer ..." present: JwtTokenService checks signature (HS256 only), expiry, issuer and audience.
- *  3. The user is re-read from app_users: it must exist, be enabled, and have the same token version as the
- *     token's "tv" claim. The ROLE comes from this row, never from the token or the client.
- *  4. Anything wrong -> 401, before any controller runs.
- *
- * The header is the ONLY place a token is read from: never a cookie, a URL/query parameter or a request body. Because
- * a browser never attaches this header on its own, another website cannot make a logged-in user's browser send an
- * authenticated request - which is why CSRF protection is not needed (SecurityConfig).
- *
- * Not a @Component on purpose: Spring Boot would then also register it as a plain servlet filter.
- * SecurityConfig creates it and places it in the security filter chain.
+ * Verifies the bearer token, then reloads the account to check its current role, enabled flag and
+ * token version. SecurityConfig registers this filter once. Marking it as a component would also
+ * register a servlet filter.
  */
 public class JwtBearerAuthenticationFilter extends OncePerRequestFilter {
 

@@ -13,8 +13,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 
 /**
- * Real, openable PDFs made in memory for tests - synthetic text only, never a real invoice. The marker text makes
- * every file's bytes (and so its SHA-256) different, which the per-vendor duplicate check needs.
+ * Builds synthetic PDFs in memory. Use a different marker for each file to avoid accidental
+ * duplicate checks.
  */
 public final class TestPdfs {
 

@@ -2,10 +2,7 @@ package com.actify.invoice.versioning;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
-/**
- * One difference between two snapshots. field uses the same paths as the validation errors
- * ("totalAmount", "items[1].quantity"); a whole added/removed line item is "items[2]".
- */
+/** Describes one added, removed or edited field between two invoice snapshots. */
 @JsonPropertyOrder({"field", "changeType", "from", "to"})
 public class FieldChange {
 

@@ -1,6 +1,6 @@
 package com.actify.invoice.storage;
 
-/** A PDF that has been written to private storage: its generated id, SHA-256 and size. */
+/** Returns the generated ID, checksum and size after a PDF has been stored. */
 public class StoredDocument {
 
     private final String id;

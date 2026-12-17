@@ -1,9 +1,6 @@
 package com.actify.invoice.dto;
 
-/**
- * Result of PUT /api/invoices/{id}. changed=false means the submitted data was identical to the
- * current version, so no new version was created and invoice.currentVersion is unchanged.
- */
+/** Tells the caller whether a correction changed any values and returns the current invoice. */
 public class InvoiceSaveResponse {
 
     private final boolean changed;

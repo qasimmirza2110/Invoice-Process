@@ -1,6 +1,9 @@
 package com.actify.invoice.exception;
 
-/** The requested workflow action is not allowed in the invoice's current status (or the batch state). Maps to HTTP 409. */
+/**
+ * Rejects an action that is invalid for the current workflow state, such as approving an
+ * unsubmitted invoice.
+ */
 public class WorkflowConflictException extends RuntimeException {
 
     public WorkflowConflictException(String message) {

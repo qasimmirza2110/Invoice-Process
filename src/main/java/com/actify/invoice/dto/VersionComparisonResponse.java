@@ -4,7 +4,7 @@ import com.actify.invoice.versioning.FieldChange;
 
 import java.util.List;
 
-/** Field-level differences between two stored versions of the same invoice. */
+/** Identifies the two invoice versions a user selected and reports the differences between them. */
 public class VersionComparisonResponse {
 
     private final Long invoiceId;

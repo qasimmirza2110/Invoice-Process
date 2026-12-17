@@ -13,12 +13,7 @@ import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 
-/**
- * A person who can log in. The password is only ever stored as a BCrypt hash.
- *
- * tokenVersion is copied into every login token ("tv" claim). Raising it (disable, role change,
- * "log out everywhere") makes every token issued before that moment invalid on its next request.
- */
+/** Stores the account role, password hash and token version used during authentication. */
 @Entity
 @Table(name = "app_users",
         uniqueConstraints = @UniqueConstraint(name = "uk_app_users_email", columnNames = "email"))

@@ -2,6 +2,7 @@ package com.actify.invoice.pgtest;
 
 import com.actify.invoice.llm.LlmInvoiceExtractor;
 import com.actify.invoice.security.JwtTokenService;
+import com.actify.invoice.security.TestLogins;
 import com.actify.invoice.user.AppUser;
 import com.actify.invoice.user.AppUserService;
 import com.actify.invoice.user.Role;
@@ -33,20 +34,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Base for tests that need a real PostgreSQL. Runs only with "mvnw test -Ppgtest".
- *
- * Safety:
- *  - profile "pgtest" -> application-pgtest.properties -> the separate *_test_db database;
- *  - SchemaSafetyGuard allows ddl-auto=update only for this profile + this exact URL;
- *  - PgTestDatabaseGuard verifies profile + SELECT current_database() before Hibernate runs any DDL;
- *  - every test re-checks current_database() before it starts;
- *  - the LLM extractor is a Mockito mock: no Gemini call, no real invoice leaves the machine;
- *  - PDFs go to a fresh folder under target/, never the real document storage folder;
- *  - tests only INSERT their own uniquely named rows; they never delete, truncate or drop anything.
- *
- * Login: every HTTP call made with TestRestTemplate is sent as a TEST-DATABASE admin (a real app_users row
- * created once per run with a unique email), with a real signed "Authorization: Bearer" header.
- * Use actAs(...) / actAnonymously() inside a test to call the API as another user.
+ * Runs the API against a disposable PostgreSQL database. The test profile may update that schema.
+ * PDFs go under target and Gemini calls use a mock. Requests use an admin token unless the test
+ * switches users.
  */
 @Tag("pgtest")
 @ActiveProfiles(PgTestDatabaseGuard.REQUIRED_PROFILE)
@@ -64,6 +54,8 @@ public abstract class AbstractPgIntegrationTest {
 
     @DynamicPropertySource
     static void storageDir(DynamicPropertyRegistry registry) {
+        registry.add("invoice.jwt.secret", () -> TestLogins.TEST_SECRET);
+        registry.add("gemini.api-key", () -> "");
         registry.add("invoice.storage.dir", STORAGE_DIR::toString);
     }
 

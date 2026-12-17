@@ -25,9 +25,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Turns exceptions into the single ErrorResponse JSON shape.
- * Our own exception messages are written to be safe for clients; anything unexpected
- * gets a generic message so stack traces and internals never leak out.
+ * Maps application errors to HTTP responses and gives unexpected failures a reference for
+ * troubleshooting.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {

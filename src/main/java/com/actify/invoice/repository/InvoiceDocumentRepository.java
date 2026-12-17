@@ -5,7 +5,7 @@ import org.springframework.data.repository.Repository;
 
 import java.util.Optional;
 
-/** Insert and read only: stored source documents are never updated or deleted by the application. */
+/** Finds the stored metadata needed to retrieve and verify an original PDF. */
 public interface InvoiceDocumentRepository extends Repository<InvoiceDocument, String> {
 
     InvoiceDocument save(InvoiceDocument document);

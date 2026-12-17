@@ -17,10 +17,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * SchemaSafetyGuard approves ONE database by comparing INVOICE_APPROVED_DATABASE with spring.datasource.url. Spring Boot
- * binds spring.datasource.hikari.* onto the pool AFTER the URL, so e.g. SPRING_DATASOURCE_HIKARI_JDBCURL silently
- * replaces the approved URL. This test first proves that mechanism (no connection: Hikari connects on first use only),
- * then that the guard refuses every such redirect, also when it arrives as a Render-style environment variable.
+ * Checks that a second datasource setting cannot redirect the connection after the database URL
+ * was approved.
  */
 class DataSourceRedirectGuardTest {
 

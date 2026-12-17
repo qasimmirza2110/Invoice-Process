@@ -20,12 +20,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Daily quota (TEST database, own fake model id): a 429 "per day" from Gemini pauses the whole queue until the
- * next midnight Pacific time WITHOUT using up the invoice's attempts, and the admin status shows the pause and which
- * budget is exhausted. Everything happens in one test because the pause
- * then lasts for the rest of the (fake) model's day.
- */
+/** Checks that a daily quota response pauses other jobs for the model until midnight Pacific time. */
 class DailyQuotaPgIntegrationTest extends AbstractQueuePgTest {
 
     private static final String MODEL = "pgtest-daily-model-" + UUID.randomUUID().toString().substring(0, 8);
@@ -68,7 +63,7 @@ class DailyQuotaPgIntegrationTest extends AbstractQueuePgTest {
         assertThat(status.at("/deferredQueuedInvoices").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(status.has("queuedWithoutFreeTierConsent")).isTrue();
         assertThat(status.has("lastExtractionError")).isTrue();
-        // No allowlist any more; the field stays as an always-empty array for older React screens.
+        // Older React screens still expect an empty array here.
         assertThat(status.at("/onlyInvoiceIds").isArray()).isTrue();
         assertThat(status.at("/onlyInvoiceIds").size()).isZero();
 

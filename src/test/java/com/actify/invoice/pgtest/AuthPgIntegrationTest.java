@@ -31,7 +31,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-/** Phase 1 against the real TEST database: app_users table, real login, revocation, isolation, changed_by. */
+/**
+ * Checks login, token revocation, access to other users' invoices and the user ID saved with a
+ * correction.
+ */
 class AuthPgIntegrationTest extends AbstractPgIntegrationTest {
 
     @Autowired

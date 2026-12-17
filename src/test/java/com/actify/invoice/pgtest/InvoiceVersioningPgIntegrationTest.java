@@ -51,10 +51,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
-/**
- * End-to-end against real PostgreSQL (test database only): HTTP -> controllers -> services -> Hibernate -> PostgreSQL,
- * with the LLM mocked. Verifies what Mockito tests cannot: JSONB, constraints, FOR UPDATE, rollback, Jackson.
- */
+/** Saves corrections through the API and checks the snapshots and rollback behavior in PostgreSQL. */
 class InvoiceVersioningPgIntegrationTest extends AbstractPgIntegrationTest {
 
     @Autowired

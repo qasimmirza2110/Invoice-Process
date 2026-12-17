@@ -21,11 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * A tiny in-memory S3 endpoint on 127.0.0.1 (JDK HttpServer, no extra library) for S3DocumentStorageTest. It speaks
- * the four operations the application uses (PUT, GET, HEAD, DELETE of "/bucket/key", i.e. path-style like Neon), keeps
- * x-amz-meta-* headers, answers S3-style XML errors, refuses unsigned requests like a private bucket, and records every
- * request so tests can check what the real AWS client sent. It does NOT verify signatures: it proves our client
- * configuration and error handling, not a provider account (that is the live smoke test in docs/RENDER_DEPLOYMENT.md).
+ * Provides a local HTTP endpoint for the S3 client so storage tests can run without cloud
+ * credentials.
  */
 final class FakeS3Server implements AutoCloseable {
 

@@ -8,10 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * HTTP layer only: GET /{id} asks InvoiceAccessPolicy first, then InvoiceService.
- * There is no direct extraction endpoint: PDFs enter through batch uploads and only the queue worker calls Gemini.
- */
+/** Checks whether the caller can read this invoice before returning its latest saved values. */
 @RestController
 @RequestMapping("/api/invoices")
 public class InvoiceController {

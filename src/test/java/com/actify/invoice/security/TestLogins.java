@@ -6,18 +6,26 @@ import com.actify.invoice.user.Role;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.Optional;
 
 import static org.mockito.Mockito.when;
 
 /**
- * Builds real access tokens for MockMvc tests: a user that the (mocked) repository will return, and an
- * "Authorization: Bearer ..." header signed by the real JwtTokenService - so the real JwtBearerAuthenticationFilter runs.
+ * Builds signed tokens for web tests and sets up the account that the authentication filter will
+ * reload.
  */
 public final class TestLogins {
 
-    /** Base64 of a fixed, public, test-only text. Not a secret; never used outside tests. */
-    public static final String TEST_SECRET = "d2VibXZjLXRlc3Qtb25seS1rZXktbm90LWEtcmVhbC1zZWNyZXQ=";
+    /** Generated once per test JVM, shared by the test signer and decoder. */
+    public static final String TEST_SECRET = generateSecret();
+
+    private static String generateSecret() {
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getEncoder().encodeToString(bytes);
+    }
 
     private TestLogins() {
     }

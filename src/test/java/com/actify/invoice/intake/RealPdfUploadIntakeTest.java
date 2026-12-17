@@ -45,10 +45,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * A vendor's ordinary invoice PDF - any name, any content, not one of the repository's sample files - is stored
- * privately and queued; a fake PDF is refused before anything is stored; another vendor's batch does not exist for
- * this vendor; a failed database step deletes the stored file again. No database: the repositories are mocks; the
- * same path against PostgreSQL is covered by the pgtest suite.
+ * Uploads a generated PDF with an ordinary filename and checks that the stored document matches
+ * the queued invoice.
  */
 class RealPdfUploadIntakeTest {
 
@@ -82,7 +80,7 @@ class RealPdfUploadIntakeTest {
         });
 
         service = spy(new BatchIntakeService(batches, invoices, documents, jobs, storage, workflow, currentUser,
-                new TransactionTemplate(mock(PlatformTransactionManager.class)), new ObjectMapper(), null, null, 3));
+                new TransactionTemplate(mock(PlatformTransactionManager.class)), new ObjectMapper(), null, 3));
         doNothing().when(service).lockVendor(anyLong()); // the row lock needs a real EntityManager
     }
 

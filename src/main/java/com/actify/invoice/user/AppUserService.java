@@ -16,10 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/**
- * Creating users and changing their role / enabled flag. Every rule about emails and passwords lives here,
- * so the bootstrap admin, the admin API and the login check all apply exactly the same rules.
- */
+/** Validates account changes, hashes passwords and protects the last active administrator. */
 @Service
 public class AppUserService {
 

@@ -1,6 +1,6 @@
 package com.actify.invoice.exception;
 
-/** Maps to HTTP 404. */
+/** Reports that the account requested by the admin does not exist. */
 public class UserNotFoundException extends RuntimeException {
 
     public UserNotFoundException(Long id) {

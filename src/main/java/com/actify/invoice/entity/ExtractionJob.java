@@ -13,12 +13,8 @@ import javax.persistence.Table;
 import java.time.LocalDateTime;
 
 /**
- * Queue mechanics for ONE invoice of the batch workflow (the invoice's business state stays in invoices.status).
- *
- *  - queued_at: when the file was accepted. The worker starts jobs in (queued_at, invoice_id) order (FIFO).
- *    A retried job keeps its original queued_at, so after its wait it runs before newer files.
- *  - next_attempt_at: the job is not eligible before this time (retry back-off).
- *  - claimed_at / claimed_by: set while a worker is extracting; a claim older than the stale limit is recovered.
+ * Tracks when one invoice can be claimed again, which worker claimed it and how many attempts
+ * remain. A retry keeps the original queue time and becomes eligible again at nextAttemptAt.
  */
 @Entity
 @Table(name = "extraction_jobs",

@@ -16,7 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The start is refused when PDF storage is unusable or (render) not remote - only when the check is switched on. */
+/** Checks which storage failures should stop the application before it accepts uploads. */
 class StorageStartupCheckTest {
 
     @TempDir

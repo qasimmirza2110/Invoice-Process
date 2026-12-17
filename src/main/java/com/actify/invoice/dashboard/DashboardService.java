@@ -33,12 +33,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * The three role dashboards. Every number is a plain, documented count or ratio over workflow invoices
- * (legacy invoices are excluded and counted separately for the admin). Each metric carries its definition, so the
- * page can show WHAT a number means. There is NO "Gemini accuracy %": that needs an independently checked, labelled
- * sample, which does not exist yet - those metrics are reported as null with an explanation.
- *
- * Business days are Asia/Kolkata (BusinessPeriod). Gemini's daily quota is shown separately in Pacific time.
+ * Builds dashboard totals for each role. Current status counts and decisions made during a date
+ * range answer different questions.
  */
 @Service
 public class DashboardService {
@@ -115,7 +111,7 @@ public class DashboardService {
                 null, BusinessPeriod.lastDays(clock, 1).start()));
 
         Map<String, Object> queue = new LinkedHashMap<>();
-        queue.put("workerEnabled", worker.isEnabled());
+        queue.put("workerEnabled", worker.hasApiKey());
         queue.put("waitingForRetryOrDailyReset", count("select count(j) from ExtractionJob j where "
                 + "j.invoice.status = com.actify.invoice.entity.InvoiceStatus.QUEUED and j.nextAttemptAt > :from", null, now));
         queue.put("oldestQueuedSince", em.createQuery("select min(j.queuedAt) from ExtractionJob j where "

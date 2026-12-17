@@ -1,6 +1,6 @@
 package com.actify.invoice.exception;
 
-/** The client edited an older version than the one now stored (lost-update protection). Maps to HTTP 409. */
+/** Stops an older edit or decision from overwriting work saved by someone else. */
 public class VersionConflictException extends RuntimeException {
 
     private final int currentVersion;

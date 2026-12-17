@@ -11,13 +11,7 @@ import org.springframework.stereotype.Service;
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
 
-/**
- * The ONLY place that changes invoices.status in the batch workflow. Each change:
- *   1. is checked against WorkflowTransitions (otherwise 409),
- *   2. sets the new status,
- *   3. appends one invoice_workflow_events row (who, from, to, version, reason).
- * Always runs inside the caller's transaction, so the status and its audit row are committed together.
- */
+/** Checks each status change and records the user, version and reason in the audit history. */
 @Service
 public class WorkflowService {
 

@@ -1,10 +1,8 @@
 package com.actify.invoice.config;
 
-import com.actify.invoice.quota.QuotaSettings;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.EnvironmentAware;
@@ -22,37 +20,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Fail-closed startup guard that protects the live database from accidental schema changes.
- *
- * WHEN does it run? Spring calls every BeanFactoryPostProcessor "before any other beans get created"
- * (Spring Framework Javadoc). So this check happens before the DataSource, the EntityManagerFactory and
- * Hibernate exist - before any database connection and before any DDL. An ApplicationRunner,
- * CommandLineRunner or @PostConstruct would run AFTER Hibernate, which is too late.
- *
- * WHAT does it read? Only configuration (the Spring Environment). It never connects to a database.
- *
- * RULES
- *  1. The PostgreSQL test run (profile exactly "pgtest" AND exactly localhost:5432/<test database>) is allowed,
- *     including ddl-auto=update. PgTestDatabaseGuard then double-checks current_database() before Hibernate runs.
- *  1b. The local demo (profile exactly "localdemo") has its own, stricter rules - see checkLocalDemo. It never uses
- *     the approval variables below and can only ever reach localhost:5432/invoice_process_local_demo_db.
- *     application.properties makes "localdemo" the DEFAULT profile (spring.profiles.default), so a plain start with
- *     no profile at all (Eclipse "Run As > Java Application") is a local-demo start and gets these same rules.
- *  2. Every other start - one with an explicit other profile, e.g. -Dspring.profiles.active=live - is refused unless
- *     the launch configuration sets INVOICE_LIVE_START_APPROVED=true AND INVOICE_APPROVED_DATABASE=host:port/database
- *     matching the JDBC URL.
- *     Each start is approved for ONE named database (a scratch rehearsal copy, or later the live database) in its
- *     own approval gate.
- *  3. Even with that approval, no setting may let Hibernate or Spring change the schema: ddl-auto must be
- *     validate/none, and the other schema-generation / SQL-init switches (also as bare -D system properties)
- *     must be off.
- *  4. Gemini free-tier queue (every start, see checkFreeTierQueue): with INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED=true
- *     the start needs a key, the official endpoint only, GEMINI_MODEL=gemini-3.5-flash-lite, usable GEMINI_LIMIT_*
- *     values, a safety margin of at most 0.8 and even pacing. There is no paid mode and no invoice-id allowlist; left-over
- *     variables of the removed modes are reported as a warning (obsoleteSettings) and have no effect.
- *
- * Not proven by a database: proven by SchemaSafetyGuardTest, which shows that a refused start never even
- * calls the DataSource factory method.
+ * Checks the database target before Spring opens a connection. Only the isolated test profile may
+ * let Hibernate change the schema.
  */
 @Component
 public class SchemaSafetyGuard implements BeanFactoryPostProcessor, EnvironmentAware, PriorityOrdered {
@@ -68,22 +37,6 @@ public class SchemaSafetyGuard implements BeanFactoryPostProcessor, EnvironmentA
     public static final String APPROVAL_PROPERTY = "invoice.live-start-approved";
     public static final String APPROVED_DATABASE_PROPERTY = "invoice.approved-database";
     static final String OFFICIAL_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
-    /** INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED: the ONE switch that lets consented uploads reach Gemini. */
-    public static final String FREE_TIER_AUTO_QUEUE_PROPERTY = "invoice.gemini.free-tier-auto-queue-confirmed";
-    /** The only model this application uses. */
-    public static final String FREE_TIER_MODEL = "gemini-3.5-flash-lite";
-    /** The worker never uses more than the default 80 % of a configured limit. */
-    public static final double FREE_TIER_MAX_SAFETY_MARGIN = 0.8;
-    /**
-     * Environment variables of removed features (paid mode, one-invoice test mode, invoice-id allowlist, data-use flag,
-     * legacy direct extraction, local-demo opt-in). Nothing reads them any more; a start that still
-     * has one logs a warning so the operator can delete it.
-     */
-    static final List<String> OBSOLETE_VARIABLES = Arrays.asList(
-            "INVOICE_GEMINI_PAID_TIER_CONFIRMED", "INVOICE_GEMINI_REQUIRE_PAID_TIER",
-            "INVOICE_GEMINI_FREE_TIER_TEST_CONFIRMED", "INVOICE_GEMINI_FREE_TIER_DATA_USE_ACKNOWLEDGED",
-            "INVOICE_WORKER_ONLY_INVOICE_IDS", "INVOICE_LEGACY_EXTRACT_ENABLED", "INVOICE_LOCALDEMO_GEMINI_ENABLED");
-
     private Environment environment;
 
     @Override
@@ -94,33 +47,25 @@ public class SchemaSafetyGuard implements BeanFactoryPostProcessor, EnvironmentA
     @Override
     public void postProcessBeanFactory(ConfigurableListableBeanFactory beanFactory) throws BeansException {
         check(environment);
-        List<String> obsolete = obsoleteSettings(environment);
-        if (!obsolete.isEmpty()) {
-            // Names only, never values. They have no effect; the operator should delete them from the environment.
-            LoggerFactory.getLogger(SchemaSafetyGuard.class).warn("Obsolete environment variable(s) {} are set but are "
-                    + "no longer read (paid mode, one-invoice test mode and invoice-id allowlists were removed). Delete "
-                    + "them from the service environment.", obsolete);
-        }
     }
 
-    /** Which OBSOLETE_VARIABLES are present in the environment (names only). */
-    static List<String> obsoleteSettings(Environment env) {
-        List<String> present = new ArrayList<>();
-        for (String name : OBSOLETE_VARIABLES) {
-            if (env.getProperty(name) != null) {
-                present.add(name);
-            }
-        }
-        return present;
-    }
-
-    /** Static and side-effect free, so it can be unit-tested with any Environment. */
     public static void check(Environment env) {
         if (isIsolatedTestRun(env)) {
             return; // rule 1 (PgTestDatabaseGuard then checks the REAL connection with current_database())
         }
         // Every rule below approves spring.datasource.url - so nothing may replace that URL behind its back.
         requireNoDataSourceRedirect(env);
+        if (!env.getProperty("gemini.api-key", "").trim().isEmpty()) {
+            if (!OFFICIAL_GEMINI_BASE_URL.equals(env.getProperty("gemini.base-url", OFFICIAL_GEMINI_BASE_URL))) {
+                throw refuse("Gemini requires the official endpoint. Remove the GEMINI_BASE_URL override");
+            }
+            if (env.getProperty("gemini.api-key").trim().equals(env.getProperty("invoice.cloud.google.api-key", "").trim())) {
+                throw refuse("use a separate restricted Google Picker key for INVOICE_GOOGLE_API_KEY");
+            }
+            if (!env.getProperty("gemini.model", "gemini-3.5-flash-lite").matches("[a-zA-Z0-9._-]+")) {
+                throw refuse("GEMINI_MODEL must be a model ID");
+            }
+        }
         if (Arrays.asList(effectiveProfiles(env)).contains(LOCAL_DEMO_PROFILE)) {
             checkLocalDemo(env); // rule 1b
             return;
@@ -134,7 +79,6 @@ public class SchemaSafetyGuard implements BeanFactoryPostProcessor, EnvironmentA
         }
         requireNonMutatingSchemaSettings(env);
         requireApprovedEndpoint(env);
-        checkGeminiModes(env); // rule 4
     }
 
     /**
@@ -167,100 +111,8 @@ public class SchemaSafetyGuard implements BeanFactoryPostProcessor, EnvironmentA
                     + " is allowed");
         }
         requireNonMutatingSchemaSettings(env);
-        checkLocalDemoGemini(env);
     }
 
-    /**
-     * By default the local demo cannot call Gemini: no key (GEMINI_API_KEY would override the profile file) and no
-     * worker. INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED=true is the explicit opt-in for a local extraction test with
-     * a free-tier key; then the same rules as on the server apply (checkFreeTierQueue) and, as everywhere, only uploads
-     * with free-tier consent are sent. The database rules above apply unchanged: only the local demo database is used.
-     */
-    static void checkLocalDemoGemini(Environment env) {
-        if (flag(env, FREE_TIER_AUTO_QUEUE_PROPERTY, false)) {
-            checkFreeTierQueue(env);
-            return;
-        }
-        if (!env.getProperty("gemini.api-key", "").trim().isEmpty()) {
-            throw refuse("the local demo must not have a Gemini API key; remove GEMINI_API_KEY from the launch "
-                    + "configuration (or opt in deliberately with INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED=true)");
-        }
-        // Read exactly as ExtractionWorker's @Value reads it: "yes", "on" and "1" also switch the worker on.
-        if (flag(env, "invoice.worker.enabled", false)) {
-            throw refuse("the local demo must not enable the extraction worker (INVOICE_WORKER_ENABLED) unless "
-                    + "INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED=true");
-        }
-    }
-
-    /** Limits are validated at startup instead of leaving a silently idle worker. Messages name properties only. */
-    private static QuotaSettings requireUsableLimits(Environment env) {
-        double safetyMargin;
-        try {
-            safetyMargin = Double.parseDouble(env.getProperty("gemini.limits.safety-margin", "0.8").trim());
-        } catch (NumberFormatException e) {
-            throw refuse("gemini.limits.safety-margin must be a number");
-        }
-        QuotaSettings limits = new QuotaSettings(env.getProperty("gemini.limits.rpm", ""),
-                env.getProperty("gemini.limits.tpm", ""), env.getProperty("gemini.limits.rpd", ""),
-                env.getProperty("gemini.limits.initial-token-estimate", ""), safetyMargin);
-        if (!limits.isConfigured()) {
-            throw refuse("the Gemini limits are not usable: " + limits.getProblem() + " Use whole numbers read from "
-                    + "Google AI Studio for this project and model (e.g. 250000, not 250k)");
-        }
-        return limits;
-    }
-
-    /**
-     * Rule 4 (every non-demo start): the free-tier queue is either off (nothing is sent) or fully restricted.
-     * Booleans are read with the same conversion @Value uses ("yes"/"on"/"1" also mean true), so no spelling can
-     * switch it on behind the guard's back.
-     */
-    static void checkGeminiModes(Environment env) {
-        if (flag(env, FREE_TIER_AUTO_QUEUE_PROPERTY, false)) {
-            checkFreeTierQueue(env);
-        }
-    }
-
-    /**
-     * INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED=true: consented uploads through a free-tier key, FIFO (the per-record
-     * consent filter is ExtractionJobService). Fail-closed: a key for the official endpoint only, the one model this
-     * application uses, usable limits (whatever the operator read in AI Studio - no value is assumed here) with at most
-     * the default safety margin, and even pacing.
-     */
-    static void checkFreeTierQueue(Environment env) {
-        String variable = "INVOICE_GEMINI_FREE_TIER_AUTO_QUEUE_CONFIRMED";
-        if (env.getProperty("gemini.api-key", "").trim().isEmpty()) {
-            throw refuse(variable + "=true but GEMINI_API_KEY is not set");
-        }
-        if (!OFFICIAL_GEMINI_BASE_URL.equals(env.getProperty("gemini.base-url", "").trim())) {
-            throw refuse("the Gemini key may only be sent to " + OFFICIAL_GEMINI_BASE_URL
-                    + "; remove any gemini.base-url / GEMINI_BASE_URL override");
-        }
-        if (!FREE_TIER_MODEL.equals(env.getProperty("GEMINI_MODEL", "").trim())
-                || !FREE_TIER_MODEL.equals(env.getProperty("gemini.model", "").trim())) {
-            throw refuse(variable + "=true needs GEMINI_MODEL=" + FREE_TIER_MODEL + " set explicitly (the only model "
-                    + "this application uses), and nothing else may override gemini.model");
-        }
-        QuotaSettings limits = requireUsableLimits(env);
-        if (limits.getSafetyMargin() > FREE_TIER_MAX_SAFETY_MARGIN) {
-            throw refuse("gemini.limits.safety-margin may not be above " + FREE_TIER_MAX_SAFETY_MARGIN);
-        }
-        if (!flag(env, "gemini.limits.even-pacing", true)) {
-            throw refuse("gemini.limits.even-pacing must stay true");
-        }
-    }
-
-    /** A boolean property read exactly as @Value reads it; an unreadable value refuses the start. */
-    private static boolean flag(Environment env, String key, boolean defaultValue) {
-        try {
-            Boolean value = env.getProperty(key, Boolean.class, defaultValue);
-            return value == null ? defaultValue : value;
-        } catch (RuntimeException e) {
-            throw refuse(key + " must be true or false");
-        }
-    }
-
-    /** Rule 3: no setting may let Hibernate or Spring change the schema. */
     /**
      * Spring Boot binds spring.datasource.hikari.* onto the pool AFTER spring.datasource.url, so a Hikari jdbc-url
      * (e.g. the environment variable SPRING_DATASOURCE_HIKARI_JDBCURL) silently replaces the URL approved below; a

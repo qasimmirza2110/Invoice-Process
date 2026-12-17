@@ -8,10 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-/**
- * GET /api/cloud-sources (VENDOR, ADMIN): which cloud pickers can be offered and their honest status.
- * Read-only; it never calls Google or Microsoft. File bytes still arrive through POST /api/batches/{id}/files.
- */
+/** Returns public picker settings and any missing configuration for each cloud provider. */
 @RestController
 @RequestMapping("/api/cloud-sources")
 public class CloudSourceController {

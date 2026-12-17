@@ -14,6 +14,7 @@ import com.actify.invoice.exception.InvoiceNotFoundException;
 import com.actify.invoice.exception.InvoiceValidationException;
 import com.actify.invoice.exception.VersionConflictException;
 import com.actify.invoice.repository.InvoiceRepository;
+import com.actify.invoice.security.InvoiceAccessPolicy;
 import com.actify.invoice.validation.InvoiceExtractionValidator;
 import com.actify.invoice.versioning.FieldChange;
 import com.actify.invoice.versioning.InvoiceSnapshot;
@@ -50,7 +51,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Business logic of a correction, without a database. Real validator and snapshot mapper; repository/writer mocked. */
+/**
+ * Checks corrections with the real validator and snapshot mapper while keeping database writes
+ * mocked.
+ */
 @ExtendWith(MockitoExtension.class)
 class InvoiceEditServiceTest {
 
@@ -60,13 +64,23 @@ class InvoiceEditServiceTest {
     @Mock
     private InvoiceVersionWriter versionWriter;
 
+    @Mock private InvoiceAccessPolicy accessPolicy;
     private InvoiceEditService service;
     private final InvoiceSnapshotMapper mapper = new InvoiceSnapshotMapper(new ObjectMapper());
 
     @BeforeEach
     void setUp() {
-        service = new InvoiceEditService(invoiceRepository, new InvoiceExtractionValidator(), mapper, versionWriter);
+        service = new InvoiceEditService(invoiceRepository, new InvoiceExtractionValidator(), mapper, versionWriter, accessPolicy);
         ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
+    }
+
+    @Test
+    void reassignmentBeforeTheLockPreventsSaving() {
+        Invoice invoice = stored();
+        when(invoiceRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(invoice));
+        org.mockito.Mockito.doThrow(new InvoiceNotFoundException(5L)).when(accessPolicy).requireCanCorrect(invoice);
+        assertThatThrownBy(() -> service.saveCorrection(5L, request(1))).isInstanceOf(InvoiceNotFoundException.class);
+        verifyNoInteractions(versionWriter);
     }
 
     private Invoice stored() {

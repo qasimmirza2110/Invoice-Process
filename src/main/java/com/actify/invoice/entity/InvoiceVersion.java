@@ -20,13 +20,8 @@ import javax.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 
 /**
- * One complete, append-only snapshot of an invoice (header + every line item) at a point in time.
- * V1 is the original extraction, V2+ are saved corrections. The invoices/invoice_items rows are
- * only the current working copy; this table is the history.
- *
- * @Immutable plus updatable=false columns: Hibernate never issues an UPDATE for a version, and the
- * repository exposes no delete. The unique constraint is the last line of defence against two
- * saves ever getting the same version number. Its index also serves "ORDER BY version_number DESC".
+ * Keeps a complete snapshot for each saved version. A unique invoice and version pair prevents
+ * duplicate version numbers.
  */
 @Entity
 @Immutable

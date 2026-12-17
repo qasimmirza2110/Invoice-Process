@@ -5,10 +5,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
-/**
- * "Who is making this request?" - read from Spring Security's SecurityContext, which
- * JwtBearerAuthenticationFilter filled from the database at the start of the request.
- */
+/** Reads the signed-in user from Spring Security and supplies their ID for audit records. */
 @Component
 public class CurrentUserService {
 

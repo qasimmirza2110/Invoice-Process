@@ -13,23 +13,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Google Drive / OneDrive picker settings, read from invoice.cloud.* (environment variables INVOICE_GOOGLE_* and
- * INVOICE_ONEDRIVE_*). Only PUBLIC browser values live here: OAuth client ids, the Google project number and the
- * Google browser API key (which Google expects to be visible in web pages and restricted by HTTP referrer).
- * There is no client secret anywhere: both pickers run in the browser with the user's own delegated login.
- *
- * HOW THE FILES FLOW (both providers): the browser opens the provider's picker, downloads each chosen file with a
- * short-lived token that stays in browser memory, and sends the bytes to the SAME endpoint as a local file
- * (POST /api/batches/{id}/files). The server therefore applies the exact same PDF, size, SHA-256 duplicate and
- * storage rules, and never sees, stores or logs a provider token.
- *
- * Status is reported truthfully: NOT_CONFIGURED (values missing or invalid), CONFIGURED_NOT_LIVE_TESTED (values
- * present, the code is only mock-tested) or LIVE_TESTED (the owner set invoice.cloud.*.live-tested=true after an
- * approved real test with their own app registration).
- *
- * Since the backend became API-only, the picker UI itself (Google Picker, MSAL sign-in, the OAuth redirect page) is
- * the frontend's job. This class only publishes the public configuration a frontend needs; the old vanilla-JS
- * implementation is archived outside the repository and must be re-implemented in the new frontend.
+ * Checks the public settings used by the Google Drive and OneDrive pickers. The browser downloads
+ * the files.
  */
 @Component
 public class CloudSourceSettings {
@@ -79,19 +64,6 @@ public class CloudSourceSettings {
         result.add(describeGoogle());
         result.add(describeOneDrive());
         return result;
-    }
-
-    public boolean isUsable(BatchSource source) {
-        switch (source) {
-            case LOCAL:
-                return true;
-            case GOOGLE_DRIVE:
-                return googleProblems().isEmpty();
-            case ONEDRIVE:
-                return oneDriveProblems().isEmpty();
-            default:
-                return false;
-        }
     }
 
     Map<String, Object> describeGoogle() {
@@ -181,7 +153,8 @@ public class CloudSourceSettings {
         Status status = !problems.isEmpty() ? Status.NOT_CONFIGURED
                 : liveTested ? Status.LIVE_TESTED : Status.CONFIGURED_NOT_LIVE_TESTED;
         m.put("status", status.name());
-        // The browser code for both pickers is covered by offline mock tests only, never by a real provider call.
+        m.put("enabled", problems.isEmpty());
+        // Compatibility metadata. Only enabled describes configuration readiness.
         m.put("mockTested", true);
         m.put("problems", problems);
         return m;
@@ -196,7 +169,8 @@ public class CloudSourceSettings {
             URI uri = new URI(stripSlash(value));
             return "https".equals(uri.getScheme()) && uri.getHost() != null
                     && uri.getHost().toLowerCase(Locale.ROOT).endsWith(".sharepoint.com")
-                    && (uri.getPath() == null || uri.getPath().isEmpty()) && uri.getQuery() == null;
+                    && (uri.getPath() == null || uri.getPath().isEmpty()) && uri.getQuery() == null
+                    && uri.getUserInfo() == null && uri.getPort() == -1 && uri.getFragment() == null;
         } catch (Exception e) {
             return false;
         }

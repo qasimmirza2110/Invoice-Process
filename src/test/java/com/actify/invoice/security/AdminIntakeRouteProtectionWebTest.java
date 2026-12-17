@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The admin intake board and assignment routes: ADMIN only; "reassign" reaches the service only when sent. */
+/** Checks that only admins can view intake and assign or reassign reviewers. */
 @WebMvcTest(controllers = AdminReviewController.class)
 @WithInvoiceWebSecurity
 class AdminIntakeRouteProtectionWebTest {

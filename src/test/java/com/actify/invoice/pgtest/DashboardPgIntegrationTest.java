@@ -19,10 +19,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * Phase 6 on the TEST database: the three dashboards are role-scoped and their numbers follow the documented
- * definitions. (The admin dashboard is global, so it is checked with "at least" where other tests add rows.)
- */
+/** Checks that each role sees the right totals for the invoices it can access. */
 class DashboardPgIntegrationTest extends AbstractQueuePgTest {
 
     @AfterEach

@@ -12,13 +12,10 @@ import java.util.Base64;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * The login token itself: which claims it carries, that expiry, foreign keys and bad secrets are refused, and that the
- * application identity (issuer, audience) is exactly the one documented for frontends.
- */
+/** Checks required token claims, expiry, signing keys and invalid secret settings. */
 class JwtTokenServiceTest {
 
-    /** These values are part of the frontend/deployment contract (docs/REACT_BACKEND_HANDOFF.md); change them knowingly. */
+    /** These values are part of the frontend/deployment contract (docs/openapi.yaml); change them knowingly. */
     @Test
     void theApplicationIdentityIsActifyInvoiceProcess() {
         assertThat(JwtTokenService.ISSUER).isEqualTo("actify-invoice-process");

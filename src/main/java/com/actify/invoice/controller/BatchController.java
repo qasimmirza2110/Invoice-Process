@@ -20,8 +20,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 /**
- * Batch upload API (VENDOR and ADMIN, see SecurityConfig). Every batch is owned by the user who created it;
- * another user's batch answers 404. Nothing here calls Gemini: accepted files wait in the queue.
+ * Accepts one PDF per request so a failed upload can be retried on its own. A 202 response means
+ * the file is queued.
  */
 @RestController
 @RequestMapping("/api/batches")
@@ -37,7 +37,7 @@ public class BatchController {
     public ResponseEntity<BatchSummary> create(@RequestBody CreateBatchRequest body) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(intakeService.createBatch(body.getLabel(), body.getDefaultCategoryCode(), body.getSource(),
-                        Boolean.TRUE.equals(body.getFreeTierProcessingConsent())));
+                        body.getFreeTierProcessingConsent()));
     }
 
     @GetMapping

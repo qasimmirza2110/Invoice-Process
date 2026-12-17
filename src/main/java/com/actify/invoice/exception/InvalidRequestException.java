@@ -4,7 +4,7 @@ import com.actify.invoice.dto.FieldErrorDto;
 
 import java.util.List;
 
-/** The correction request itself is malformed (unknown/forbidden fields, missing baseVersion...). Maps to HTTP 400. */
+/** Reports malformed input, such as a missing version number or an unsupported source. */
 public class InvalidRequestException extends RuntimeException {
 
     private final List<FieldErrorDto> fieldErrors;

@@ -1,44 +1,6 @@
--- =====================================================================================================
--- Invoice Process - complete schema for a FRESH, EMPTY PostgreSQL database (gate G2, docs/RENDER_DEPLOYMENT.md).
---
--- Schema version 1 = the 12 tables the application maps today (com.actify.invoice.entity.*, user.AppUser).
--- The application never creates or alters tables (ddl-auto=validate, SchemaSafetyGuard); this script is the ONE
--- reviewed way to create them, applied by the owner by hand, once, before the first start.
---
--- STATUS: statically checked against the JPA mappings (SchemaBootstrapScriptTest) and REHEARSED 2026-10-27 on the
--- disposable scratch database invoice_process_bootstrap_scratch_db (since dropped): first run exit 0 (12 tables, 15 FKs,
--- 4 unique, 13 indexes), second run refused before any change (schema dump identical), application started with
--- ddl-auto=validate (0 schema errors) and passed a 37-check synthetic smoke test. Never applied to any other database.
---
--- Sources, so every definition can be reviewed against something that already exists:
---   app_users, categories, reviewer_categories, upload_batches, extraction_jobs, gemini_call_attempts,
---   invoice_review_reasons, invoice_workflow_events and the ix_invoices_* / ix_invoice_documents_sha256 indexes:
---       copied from invoice-process-workflow-migration.sql (reviewed, executed 2026-10-23).
---   invoice_documents, invoice_versions: copied from the reference DDL in invoice-versioning.sql (Part A).
---   invoices, invoice_items: the columns, types and nullability Hibernate generates from Invoice / InvoiceItem
---       (identical in the test and local-demo databases, pg_dump --schema-only 2026-10-27), with the foreign key
---       given a readable name instead of Hibernate's generated one.
---   The ONLY addition not found in any of those: ix_invoice_items_invoice (PostgreSQL does not index foreign keys,
---       and every invoice read loads its items by invoice_id). It changes no data and no validation result.
---   upload_batches.free_tier_consent / free_tier_consent_at and ck_upload_batches_free_tier_consent: copied from
---       free-tier-consent-migration.sql (2026-10-30), so a fresh database matches a migrated one.
---
--- Run it only with psql and ON_ERROR_STOP, as the database owner, against the EMPTY target database:
---     psql -v ON_ERROR_STOP=1 -X -d "<connection>" -f invoice-process-bootstrap-schema.sql
--- (pass the connection through PGHOST/PGPORT/PGDATABASE/PGUSER and PGPASSWORD or a password file - never type a
---  password into a command line that is saved in shell history.)
---
--- Safety: the whole script is one transaction. The guard below stops it - before any change - when schema public
--- already contains any table, view or sequence (counted in pg_catalog, so also objects of other roles) or the
--- database is one of the local development databases. A second run therefore changes nothing. Even without
--- ON_ERROR_STOP nothing is applied: after the guard's error PostgreSQL rejects every statement of the aborted
--- transaction and the final COMMIT becomes a ROLLBACK. There is no DROP, TRUNCATE, DELETE or UPDATE anywhere in this file, and no data is inserted:
--- the first ADMIN is created by the application from INVOICE_BOOTSTRAP_ADMIN_EMAIL / INVOICE_BOOTSTRAP_ADMIN_PASSWORD,
--- categories are created by that admin through the API.
---
--- Timestamps are "timestamp without time zone" holding UTC wall-clock time (hibernate.jdbc.time_zone=UTC), exactly
--- like every existing database of this application.
--- =====================================================================================================
+-- Empty databases only. Run with psql -X -v ON_ERROR_STOP=1 before the first application start.
+-- Existing deployments use automatic-extraction.sql instead. The public schema must be empty.
+-- The app validates this schema and creates the first admin from the bootstrap environment variables.
 
 BEGIN;
 -- Never wait behind another session: fail fast and roll back instead.
@@ -50,7 +12,7 @@ DECLARE
     existing integer;
 BEGIN
     IF current_database() IN ('Actify-Internship-Invoice-Process_db', 'Actify-Internship-Invoice-Process_test_db',
-                              'invoice_process_local_demo_db', 'invoice_process_migration_scratch_db') THEN
+                              'invoice_process_migration_scratch_db') THEN
         RAISE EXCEPTION 'bootstrap refused: % is a local development database, not a fresh target', current_database();
     END IF;
     -- pg_catalog, not information_schema: information_schema only lists objects this role has privileges on, so a
@@ -108,7 +70,8 @@ CREATE TABLE public.upload_batches (
     rejections            jsonb        NOT NULL,   -- [{fileName, code, message}] - never file content
     created_at            timestamp without time zone NOT NULL,
     closed_at             timestamp without time zone,
-    -- The uploader's explicit free-tier consent (same definition as free-tier-consent-migration.sql).
+    -- Old clients can still supply an explicit attestation.
+    automatic_extraction  boolean      NOT NULL DEFAULT false,
     free_tier_consent     boolean      NOT NULL DEFAULT false,
     free_tier_consent_at  timestamp without time zone,
     CONSTRAINT fk_upload_batches_owner_user FOREIGN KEY (owner_user_id) REFERENCES public.app_users(id),

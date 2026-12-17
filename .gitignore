@@ -34,9 +34,6 @@ cloudFiles/
 # Screenshots and exported pages of the retired UI - personal/local material, never published
 # Any PDF (real invoices must never enter Git; test fixtures are generated or kept local)
 *.pdf
-# Sole exception: six SYNTHETIC sample invoices for trying the upload screens. They are examples only - the API
-# accepts any valid invoice PDF. Never put a real document in this folder.
-!docs/react-handoff/sample-invoices/synthetic-sample-invoice-0[1-6].pdf
 /*.png
 /*.jpg
 /*.jpeg
@@ -58,3 +55,11 @@ docs/image/
 .metadata
 *.launch
 .vscode/
+
+# Local tool settings, credentials and unreviewed archives
+**/settings.local.json
+*.zip
+*.pfx
+*.keystore
+*service-account*.json
+*.postman_environment.local.json

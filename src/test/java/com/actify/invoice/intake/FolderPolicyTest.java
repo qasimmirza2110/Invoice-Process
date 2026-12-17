@@ -4,7 +4,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Folder uploads: only PDFs directly inside the chosen folder are accepted (webkitRelativePath = "Folder/file.pdf"). */
+/**
+ * Checks that a folder upload accepts PDFs directly inside the selected folder and skips deeper
+ * paths.
+ */
 class FolderPolicyTest {
 
     @Test

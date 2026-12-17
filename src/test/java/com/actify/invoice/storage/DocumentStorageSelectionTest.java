@@ -8,7 +8,9 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** invoice.storage.type picks exactly one storage bean; the render combination (s3 + checks) uses the bucket. */
+/**
+ * Checks that each storage setting selects one implementation and that Render uses remote storage.
+ */
 class DocumentStorageSelectionTest {
 
     @TempDir

@@ -16,10 +16,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Writes 401 and 403 responses produced by the security filters (before any controller runs) in the
- * same ErrorResponse JSON shape as GlobalExceptionHandler, so API clients see one error format everywhere.
- * The message never says WHY a token was refused (expired, wrong signature, revoked...): the client's answer to every
- * 401 is the same - log in again.
+ * Formats authentication and permission errors raised by filters before a controller handles the
+ * request.
  */
 public class SecurityErrorWriter implements AuthenticationEntryPoint, AccessDeniedHandler {
 

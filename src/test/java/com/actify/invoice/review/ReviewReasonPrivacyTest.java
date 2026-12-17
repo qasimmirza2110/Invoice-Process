@@ -17,11 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/**
- * DUPLICATE_FILE / DUPLICATE_INVOICE_NO are computed ONLY against the same vendor's own invoices (DuplicateInvoiceFinder),
- * so they describe the vendor's own uploads and the vendor may see them - which also lets the vendor understand why an
- * upload is a duplicate. Privacy across vendors is guaranteed where the reasons are computed, not by hiding them.
- */
+/** Checks that duplicate warnings stay within the vendor's own invoices. */
 class ReviewReasonPrivacyTest {
 
     private final InvoiceReviewReasonRepository reasons = mock(InvoiceReviewReasonRepository.class);

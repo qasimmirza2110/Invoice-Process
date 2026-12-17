@@ -21,10 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Lists and review endpoints. Reads are scoped per user (InvoiceListService / InvoiceAccessPolicy: 404 for invoices
- * you may not see); submit is REVIEWER-only (SecurityConfig) and only for the assigned reviewer (ReviewService).
- */
+/** Lists invoices visible to the caller and lets the assigned reviewer submit a specific version. */
 @RestController
 @RequestMapping("/api/invoices")
 public class ReviewController {

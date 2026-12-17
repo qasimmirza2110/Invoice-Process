@@ -7,10 +7,7 @@ import javax.persistence.PrePersist;
 import javax.persistence.Table;
 import java.time.LocalDateTime;
 
-/**
- * An invoice category such as ELECTRONICS or FURNITURE. Categories are DATA managed by an admin, not code:
- * which reviewer handles which category is stored in reviewer_categories, never written into Java conditions.
- */
+/** Stores a category that admins can activate or deactivate without changing application code. */
 @Entity
 @Table(name = "categories")
 public class Category {

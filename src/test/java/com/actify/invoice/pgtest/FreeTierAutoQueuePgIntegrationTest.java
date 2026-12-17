@@ -51,16 +51,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
- * The free-tier queue against the real queue SQL (test database only; the LLM extractor is a Mockito mock, so nothing
- * is sent to Gemini). Own fake model id, so the quota rows of this class cannot slow down another class.
- * Proves on PostgreSQL, with NO invoice id configured anywhere:
- *  - consented uploads are discovered and reach NEEDS_REVIEW oldest-first;
- *  - an older upload WITHOUT consent (and a pre-migration batch) is never claimed and never sent;
- *  - the consent is stored with its time and cannot be changed afterwards;
- *  - a per-minute 429 keeps the invoice QUEUED with its attempts and cools the queue down;
- *  - a daily-quota pause survives a worker restart, keeps every invoice QUEUED, and resumes after the reset;
- *  - reported token usage is persisted;
- *  - two concurrent claims never get the same invoice.
+ * Uses real PostgreSQL queries to check automatic processing and the hold on older batches that
+ * opted out.
  */
 class FreeTierAutoQueuePgIntegrationTest extends AbstractQueuePgTest {
 
@@ -101,13 +93,12 @@ class FreeTierAutoQueuePgIntegrationTest extends AbstractQueuePgTest {
     }
 
     private static GeminiConfig freeTier() {
-        return new GeminiConfig("not-used", MODEL, "http://127.0.0.1:9/no-live-gemini-in-tests", true);
+        return new GeminiConfig("not-used", MODEL, "http://127.0.0.1:9/no-live-gemini-in-tests");
     }
 
     /** A NEW ExtractionJobService (= a restarted process), with @Transactional applied. No invoice id is passed. */
     private ExtractionJobService freshJobs() {
-        ExtractionJobService target = new ExtractionJobService(jobRepository, invoiceRepository, workflow, quotaGuard,
-                freeTier(), 10);
+        ExtractionJobService target = new ExtractionJobService(jobRepository, invoiceRepository, workflow, quotaGuard, 10);
         ProxyFactory proxy = new ProxyFactory(target);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor((TransactionManager) transactionManager,
@@ -118,7 +109,7 @@ class FreeTierAutoQueuePgIntegrationTest extends AbstractQueuePgTest {
     /** A NEW worker (= after a restart of the service). */
     private ExtractionWorker freshWorker() {
         return new ExtractionWorker(freshJobs(), outcomes, documentStorage, llmInvoiceExtractor, quotaGuard, quotaSettings,
-                freeTier(), true);
+                freeTier());
     }
 
     /** Creates a batch through the API WITH freeTierProcessingConsent=true and uploads one synthetic PDF into it. */
@@ -175,7 +166,7 @@ class FreeTierAutoQueuePgIntegrationTest extends AbstractQueuePgTest {
         extractorReturns(validResult(unique("AQ")), new TokenUsage());
         ExtractionJobService jobs = freshJobs();
         ExtractionWorker worker = new ExtractionWorker(jobs, outcomes, documentStorage, llmInvoiceExtractor, quotaGuard,
-                quotaSettings, freeTier(), true);
+                quotaSettings, freeTier());
 
         assertThat(worker.processNextJob()).isTrue();
         assertThat(worker.processNextJob()).as("nothing else is eligible").isFalse();
@@ -184,12 +175,12 @@ class FreeTierAutoQueuePgIntegrationTest extends AbstractQueuePgTest {
         assertThat(status(withoutConsent)).isEqualTo("QUEUED");
         assertThat(snapshot(withoutConsent)).as("never claimed, no Gemini attempt").isEqualTo(before);
         assertThat(jobs.countEligibleNow()).isZero();
-        assertThat(jobs.countQueuedWithoutFreeTierConsent()).isGreaterThanOrEqualTo(1);
+        assertThat(jobs.countHeld()).isGreaterThanOrEqualTo(1);
         verify(llmInvoiceExtractor, times(1)).extract(any(byte[].class));
     }
 
     @Test
-    void aBatchCreatedWithoutTheFieldIsNotConsentedAndPreMigrationRowsDefaultToFalse() throws Exception {
+    void omittedConsentExtractsWithoutRecordingAnAttestation() throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         ResponseEntity<String> created = restTemplate.postForEntity("/api/batches",
@@ -197,9 +188,12 @@ class FreeTierAutoQueuePgIntegrationTest extends AbstractQueuePgTest {
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(json(created.getBody()).get("freeTierProcessingConsent").asBoolean()).isFalse();
         assertThat(json(created.getBody()).get("freeTierProcessingConsentAt").isNull()).isTrue();
-        // A row inserted the way pre-migration rows exist (without the column) gets the column default: false.
-        assertThat(jdbc.queryForObject("select column_default from information_schema.columns where table_schema = 'public' "
-                + "and table_name = 'upload_batches' and column_name = 'free_tier_consent'", String.class)).isEqualTo("false");
+        assertThat(json(created.getBody()).get("automaticExtraction").asBoolean()).isTrue();
+        long batchId = json(created.getBody()).get("id").asLong();
+        long id = json(uploadFile(batchId, syntheticPdf("auto"), "aq-auto.pdf", null).getBody()).get("invoiceId").asLong();
+        extractorReturns(validResult(unique("auto")), new TokenUsage());
+        freshWorker().poll();
+        assertThat(status(id)).isEqualTo("NEEDS_REVIEW");
     }
 
     @Test

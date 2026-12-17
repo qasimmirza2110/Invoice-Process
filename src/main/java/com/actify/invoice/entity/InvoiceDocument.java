@@ -14,12 +14,8 @@ import javax.persistence.Transient;
 import java.time.LocalDateTime;
 
 /**
- * Metadata of one original uploaded PDF. The bytes live in private file storage
- * (InvoiceDocumentStorage), never in the static web folder. The row is immutable:
- * the original PDF is never edited, corrections only create new invoice versions.
- *
- * The id is an application-generated UUID and is also the storage file name,
- * so a client-supplied file name is never used as a path.
+ * Stores the original file's ID, size and checksum. The private storage service holds the PDF
+ * bytes.
  */
 @Entity
 @Immutable

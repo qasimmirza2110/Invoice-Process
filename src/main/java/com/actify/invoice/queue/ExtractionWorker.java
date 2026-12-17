@@ -12,7 +12,6 @@ import com.actify.invoice.queue.ExtractionJobService.ClaimedJob;
 import com.actify.invoice.storage.InvoiceDocumentStorage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,27 +23,8 @@ import java.time.LocalDateTime;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * The single background worker of the free-tier queue. Every few seconds (one thread, one job at a time):
- *   1. claimNext()  - short transaction: oldest QUEUED invoice WITH free-tier consent + quota check -> PROCESSING +
- *                     attempt row (commit)
- *   2. re-check the consent, read the stored PDF and call Gemini - NO transaction is open during the slow call
- *   3. record the attempt's outcome and token usage, then: NEEDS_REVIEW, retry later, wait for the quota, or FAILED
- *
- * Quota (GeminiQuotaGuard): when RPM, TPM or RPD is used up nothing is claimed - every invoice stays QUEUED and the
- * next poll looks again (no Gemini call is made while waiting). A per-minute 429 from Gemini puts the invoice back in
- * the queue WITHOUT using one of its attempts and cools the whole queue down for at least 60 s (or the provider's
- * Retry-After); a daily-quota 429 parks it until midnight Pacific time. Neither is ever retried in a tight loop and
- * neither ever switches to another model, provider or paid project - there is none.
- *
- * Other transient errors (5xx, network): bounded retries with back-off (30 s, 2 min, ... +-20 % jitter, max 15 min);
- * after max-attempts (default 3) the invoice is FAILED.
- *
- * Restarts (deploy, crash, Render Free spin-down): the queue lives in PostgreSQL. On startup and on every poll the
- * worker recovers interrupted claims and calls, then continues with the oldest eligible invoice. While the service is
- * asleep nothing runs; the next request that wakes it also restarts the worker.
- *
- * OFF unless invoice.worker.enabled=true AND a key AND the Gemini limits AND the free-tier confirmation. Tests call
- * processNextJob() directly.
+ * Processes one ready PDF per poll. A rate limit puts the job back in the queue without using a
+ * retry.
  */
 @Component
 public class ExtractionWorker {
@@ -62,9 +42,10 @@ public class ExtractionWorker {
     private final GeminiQuotaGuard quotaGuard;
     private final QuotaSettings quotaSettings;
     private final GeminiConfig geminiConfig;
-    private final boolean enabled;
     private final String workerName = "worker-" + ManagementFactory.getRuntimeMXBean().getName();
     private boolean warnedNotConfigured;
+    private LocalDateTime nextPoll = LocalDateTime.MIN;
+    private LocalDateTime nextRecovery = LocalDateTime.MIN;
     /** Exception class and time of the last failed poll (no message: it could carry details), or null. */
     private volatile String lastIterationError;
     /** Error code of the last failed extraction (e.g. HTTP_429, INVALID_RESPONSE) and when - never a message. */
@@ -72,8 +53,7 @@ public class ExtractionWorker {
 
     public ExtractionWorker(ExtractionJobService jobService, ExtractionOutcomeService outcomes,
                             InvoiceDocumentStorage documentStorage, LlmInvoiceExtractor extractor,
-                            GeminiQuotaGuard quotaGuard, QuotaSettings quotaSettings, GeminiConfig geminiConfig,
-                            @Value("${invoice.worker.enabled:false}") boolean enabled) {
+                            GeminiQuotaGuard quotaGuard, QuotaSettings quotaSettings, GeminiConfig geminiConfig) {
         this.jobService = jobService;
         this.outcomes = outcomes;
         this.documentStorage = documentStorage;
@@ -81,7 +61,6 @@ public class ExtractionWorker {
         this.quotaGuard = quotaGuard;
         this.quotaSettings = quotaSettings;
         this.geminiConfig = geminiConfig;
-        this.enabled = enabled;
     }
 
     /**
@@ -96,9 +75,9 @@ public class ExtractionWorker {
         try {
             quotaGuard.recoverInFlight();
             int recovered = jobService.recoverStaleClaims();
-            log.info("event=queue_startup eligibleNow={} deferred={} withoutConsent={} recoveredClaims={}",
+            log.info("event=queue_startup eligibleNow={} deferred={} held={} recoveredClaims={}",
                     jobService.countEligibleNow(), jobService.countDeferred(),
-                    jobService.countQueuedWithoutFreeTierConsent(), recovered);
+                    jobService.countHeld(), recovered);
         } catch (RuntimeException e) {
             lastIterationError = e.getClass().getSimpleName() + " at " + LocalDateTime.now();
             log.error("Extraction worker startup recovery failed", e);
@@ -111,10 +90,21 @@ public class ExtractionWorker {
         if (!isRunning()) {
             return;
         }
+        LocalDateTime now = LocalDateTime.now();
+        if (now.isBefore(nextPoll)) {
+            return;
+        }
         try {
-            quotaGuard.recoverInFlight();
-            jobService.recoverStaleClaims();
-            processNextJob();
+            // Keep the small Neon pool free between jobs and avoid rechecking a known pause every second.
+            if (!now.isBefore(nextRecovery)) {
+                quotaGuard.recoverInFlight();
+                jobService.recoverStaleClaims();
+                nextRecovery = now.plusMinutes(1);
+            }
+            if (!processNextJob()) {
+                LocalDateTime resume = jobService.getLastQuotaNotBefore();
+                nextPoll = resume == null ? now.plusSeconds(10) : resume;
+            }
             lastIterationError = null;
         } catch (RuntimeException e) {
             // Never let one bad job stop the scheduler thread.
@@ -123,16 +113,7 @@ public class ExtractionWorker {
         }
     }
 
-    /**
-     * True when the background worker actually runs (enabled AND an API key AND limits configured AND the free-tier
-     * queue confirmed - GeminiConfig).
-     */
     public boolean isRunning() {
-        if (!enabled) {
-            return false;
-        }
-        // Without a key every claimed job would fail as CONFIGURATION and end up FAILED: a setup problem must leave
-        // the queue untouched (QUEUED, "waiting for extraction"), not be recorded as an extraction failure.
         if (!hasApiKey()) {
             warnOnce("GEMINI_API_KEY is not set");
             return false;
@@ -141,37 +122,14 @@ public class ExtractionWorker {
             warnOnce(quotaSettings.getProblem());
             return false;
         }
-        // Same idea: an unconfirmed free-tier queue leaves the queue untouched instead of failing every invoice.
-        if (!geminiConfig.isDocumentSendingAllowed()) {
-            warnOnce(geminiConfig.getBlockedReason());
-            return false;
-        }
         return true;
     }
 
     private void warnOnce(String reason) {
         if (!warnedNotConfigured) {
-            log.warn("Extraction worker is enabled but stays idle: {}", reason);
+            log.warn("Extraction worker is idle: {}", reason);
             warnedNotConfigured = true;
         }
-    }
-
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    /** False until the free-tier queue is confirmed (GeminiConfig). */
-    public boolean isDocumentSendingAllowed() {
-        return geminiConfig.isDocumentSendingAllowed();
-    }
-
-    /** Why the data policy blocks sending, or null (GeminiConfig.getBlockedReason). */
-    public String getDocumentSendingBlockedReason() {
-        return geminiConfig.getBlockedReason();
-    }
-
-    public GeminiConfig.Mode getGeminiMode() {
-        return geminiConfig.getMode();
     }
 
     /** Non-null while the last poll failed with an unexpected error (exception class and time only). */
@@ -198,13 +156,13 @@ public class ExtractionWorker {
         long start = System.nanoTime();
         String result = "UNEXPECTED_ERROR";
         try {
-            // Last check immediately before the PDF leaves the server (consent is immutable; this guards against bugs).
-            if (!jobService.hasFreeTierConsent(job.getInvoiceId())) {
-                result = "NO_FREE_TIER_CONSENT";
-                log.error("Invoice {} lost its free-tier consent after the claim; it is not sent", job.getInvoiceId());
+            // Last check immediately before the PDF leaves the server (the batch policy is immutable; this guards against bugs).
+            if (!jobService.allowsExtraction(job.getInvoiceId())) {
+                result = "BATCH_HELD";
+                log.error("Invoice {} was placed on hold after the claim; it is not sent", job.getInvoiceId());
                 quotaGuard.complete(job.getGeminiAttemptId(), Outcome.PERMANENT_ERROR, null, result, null,
                         elapsedMillis(start));
-                outcomes.markFailed(job.getInvoiceId(), result, "Not sent to Gemini: the upload has no free-tier consent.",
+                outcomes.markFailed(job.getInvoiceId(), result, "Not sent to Gemini: the batch is on hold.",
                         null, elapsedMillis(start));
                 return true;
             }
@@ -217,7 +175,7 @@ public class ExtractionWorker {
             result = FailureClassifier.errorCode(e);
             handleProviderFailure(job, e, elapsedMillis(start));
         } catch (RuntimeException e) {
-            log.error("Unexpected error while extracting invoice {}", job.getInvoiceId(), e);
+            log.error("Unexpected error while extracting invoice {} ({})", job.getInvoiceId(), e.getClass().getSimpleName());
             quotaGuard.complete(job.getGeminiAttemptId(), Outcome.PERMANENT_ERROR, null, "UNEXPECTED_ERROR", null,
                     elapsedMillis(start));
             outcomes.markFailed(job.getInvoiceId(), "UNEXPECTED_ERROR", "Unexpected error during processing", null,
@@ -226,9 +184,9 @@ public class ExtractionWorker {
             if (!"SUCCESS".equals(result)) {
                 lastExtractionError = result + " (invoice " + job.getInvoiceId() + ") at " + LocalDateTime.now();
             }
-            // One line per Gemini call: ids, mode, classified result and time only - never the key or invoice content.
-            log.info("event=extraction_attempt invoiceId={} attempt={} geminiAttemptId={} mode={} result={} elapsedMs={}",
-                    job.getInvoiceId(), job.getAttemptNumber(), job.getGeminiAttemptId(), geminiConfig.getMode(), result,
+            // One line per Gemini call: ids, classified result and time only - never the key or invoice content.
+            log.info("event=extraction_attempt invoiceId={} attempt={} geminiAttemptId={} result={} elapsedMs={}",
+                    job.getInvoiceId(), job.getAttemptNumber(), job.getGeminiAttemptId(), result,
                     elapsedMillis(start));
         }
         return true;

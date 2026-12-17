@@ -1,10 +1,6 @@
 package com.actify.invoice.validation;
 
-/**
- * Machine-readable reasons why an extracted invoice needs a human's attention.
- * Stored in invoice_review_reasons.code (max 40 characters) and counted on the dashboards.
- * These are deterministic checks - NOT a model "confidence" or an accuracy score.
- */
+/** Gives each type of review finding a stable code for reporting and filtering. */
 public enum ReviewReasonCode {
     /** invoiceNumber or totalAmount is missing. */
     MISSING_FIELD,

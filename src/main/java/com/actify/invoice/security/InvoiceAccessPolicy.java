@@ -10,16 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Object-level authorization: "may THIS user see THIS invoice / document?"
- * The URL rules in SecurityConfig only know the role; they cannot know who owns invoice 42.
- *
- * A user who may not see an invoice gets exactly the same 404 as for an invoice that does not exist,
- * so ids cannot be probed (OWASP: insecure direct object reference).
- *
- *  - ADMIN: every invoice (including legacy invoices, which have no owner).
- *  - VENDOR: only invoices they uploaded (invoices.owner_user_id).
- *  - REVIEWER: only invoices assigned to them (see canRead).
- * Every controller method that takes an invoice or document id calls this policy first.
+ * Checks access to individual invoices and their PDFs. Vendors need ownership and reviewers need
+ * an assignment.
  */
 @Service
 public class InvoiceAccessPolicy {
@@ -67,10 +59,14 @@ public class InvoiceAccessPolicy {
      */
     @Transactional(readOnly = true)
     public void requireCanCorrect(Long invoiceId) {
+        requireCanCorrect(invoiceRepository.findById(invoiceId)
+                .orElseThrow(() -> new InvoiceNotFoundException(invoiceId)));
+    }
+
+    public void requireCanCorrect(Invoice invoice) {
         AuthenticatedUser user = currentUser.require();
-        Invoice invoice = invoiceRepository.findById(invoiceId).orElse(null);
-        if (invoice == null || !canRead(user, invoice)) {
-            throw new InvoiceNotFoundException(invoiceId);
+        if (!canRead(user, invoice)) {
+            throw new InvoiceNotFoundException(invoice.getId());
         }
         if (user.isAdmin() && !invoice.isLegacy()) {
             throw new AccessDeniedException("Administrators do not edit workflow invoices; send it back to the reviewer.");

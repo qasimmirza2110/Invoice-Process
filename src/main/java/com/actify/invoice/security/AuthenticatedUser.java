@@ -3,10 +3,7 @@ package com.actify.invoice.security;
 import com.actify.invoice.user.AppUser;
 import com.actify.invoice.user.Role;
 
-/**
- * The logged-in user for the current request, as loaded FROM THE DATABASE by JwtBearerAuthenticationFilter.
- * Controllers and services read it through CurrentUserService. It never comes from browser input.
- */
+/** Holds the account details loaded from the database for the current authenticated request. */
 public final class AuthenticatedUser {
 
     private final Long id;

@@ -12,6 +12,9 @@
 **/*.key
 **/*.p12
 **/*.jks
+**/*.pfx
+**/*.keystore
+**/*service-account*.json
 **/credentials*.json
 **/secrets.properties
 **/*-local.properties

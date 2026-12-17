@@ -1,9 +1,6 @@
 package com.actify.invoice.dto;
 
-/**
- * What one LLM call gives back: the extracted invoice data plus the token usage of that call.
- * Kept as two separate objects so provider metadata never gets mixed into the invoice schema.
- */
+/** Keeps the extracted invoice and token counts from the same provider call together. */
 public class LlmExtractionResponse {
 
     private final InvoiceExtractionResult invoice;

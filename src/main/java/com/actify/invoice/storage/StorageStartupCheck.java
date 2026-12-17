@@ -8,15 +8,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * invoice.storage.verify-on-startup=true (set by the render profile): the application refuses to start unless PDF
- * storage really works for this process (InvoiceDocumentStorage.verifyReady - for the S3 bucket also: it is private).
- *
- * invoice.storage.require-remote=true (also render): storage must be OUTSIDE the container. A Render Free container's
- * own disk is wiped on every deploy, restart and spin-down, so local storage there would silently lose every
- * uploaded invoice. There is deliberately no switch to accept that.
- *
- * The check runs while the Spring context is created, before the web server accepts connections, so a missing or
- * wrong storage setting makes the deploy fail its health check and the previous version keeps serving.
+ * Checks the storage settings before accepting uploads. Render needs remote storage because its
+ * local files can disappear on restart.
  */
 @Component
 @ConditionalOnProperty(name = "invoice.storage.verify-on-startup", havingValue = "true")

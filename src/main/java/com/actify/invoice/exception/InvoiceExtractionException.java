@@ -3,15 +3,8 @@ package com.actify.invoice.exception;
 import com.actify.invoice.dto.TokenUsage;
 
 /**
- * Gemini could not be reached, refused the request, or sent back something we cannot parse.
- * Maps to HTTP 502 because the failure is in the external provider, not in the client's request.
- *
- * tokenUsage is only set when Gemini did answer (so tokens were consumed) but the answer
- * could not be used. For network/HTTP errors it stays null.
- *
- * kind / httpStatus / providerCode describe the failure for the retry decision (see FailureClassifier).
- * providerCode is a short provider status such as "RESOURCE_EXHAUSTED" or a quota id - never message text
- * and never invoice content.
+ * Carries a safe error message and provider details used to decide whether the worker should
+ * retry.
  */
 public class InvoiceExtractionException extends RuntimeException {
 

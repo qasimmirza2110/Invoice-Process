@@ -9,7 +9,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** Small request/response shapes of the review and approval workflow. */
+/**
+ * Groups the inputs and results for assigning invoices, submitting reviews and recording
+ * decisions.
+ */
 public final class WorkflowDtos {
 
     private WorkflowDtos() {
