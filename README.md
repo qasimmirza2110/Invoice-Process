@@ -1,21 +1,35 @@
 # Invoice Process
 
-A Spring Boot API for processing invoice PDFs in batches. Vendors upload files, reviewers correct extracted fields, and administrators make decisions against a specific saved version. The original PDF stays available throughout the review.
+[![Backend tests](https://github.com/qasimmirza2110/Invoice-Process/actions/workflows/backend.yml/badge.svg?branch=main)](https://github.com/qasimmirza2110/Invoice-Process/actions/workflows/backend.yml)
 
-[API reference](docs/openapi.yaml) · [Postman collection](postman/Invoice-Process.postman_collection.json) · [Google Drive and OneDrive](docs/PROVIDER_SETUP_GOOGLE_DRIVE_ONEDRIVE.md) · [Render and Neon deployment](docs/RENDER_DEPLOYMENT.md)
+Invoice Process takes a batch of PDFs from upload to approval. Vendors submit up to 100 invoices at a time. Gemini extracts the first version, reviewers correct the fields, and an administrator decides on a specific version. The original PDF, earlier values and decision history stay available for comparison.
 
-| Component | Implementation |
+[Live health check](https://invoice-process.onrender.com/api/health) · [OpenAPI](docs/openapi.yaml) · [Postman](postman/Invoice-Process.postman_collection.json) · [Cloud pickers](docs/PROVIDER_SETUP_GOOGLE_DRIVE_ONEDRIVE.md) · [Deployment guide](docs/RENDER_DEPLOYMENT.md)
+
+## Live API
+
+| Component | Current deployment |
 | --- | --- |
-| Application | Java 8 language and API target, Spring Boot 2.7.18, Spring Security |
-| Authentication | JWT bearer tokens, 30-minute lifetime, role and record-level access checks |
-| Database | PostgreSQL with Spring Data JPA, version snapshots and a persistent job queue |
-| Extraction | Gemini with structured JSON output and server-side validation |
-| Documents | Private local folder for development, private S3-compatible storage on Render |
+| API base URL | `https://invoice-process.onrender.com/api` |
+| Hosting | One Docker web service on Render Free, deployed from `main` |
+| Application | Java 8 language and API target, JDK 17 build and runtime, Spring Boot 2.7.18 |
+| Authentication | Spring Security, 30-minute JWT bearer tokens, role and invoice access checks |
+| Persistence | Neon Free, PostgreSQL 17, Spring Data JPA and a durable extraction queue |
+| Original PDFs | Private S3-compatible object storage on Neon |
+| Extraction | `gemini-3.5-flash-lite`, configured for up to 10 request starts per minute |
+
+The public endpoint below checks whether the API responds. The root URL has no web interface. The first request after an idle period can take a few minutes while Render starts the service.
+
+```sh
+curl -fsS https://invoice-process.onrender.com/api/health
+```
+
+Expected response is `{"status":"UP"}`. To check the database and queue, sign in as an administrator and open `GET /api/admin/queue/status`. Render Free can pause background work during idle periods. PostgreSQL keeps pending jobs until the service wakes.
 
 ## How an invoice moves through the system
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[Vendor uploads PDF] --> B[Queued]
     B --> C[Processing]
     C -->|Temporary failure or quota wait| B
@@ -26,13 +40,17 @@ flowchart LR
     E -->|Send back| D
     E --> G[Approved]
     E --> H[Rejected]
+    G -.->|Admin reopens with reason| D
+    H -.->|Admin reopens with reason| D
 ```
 
 - **Vendor** creates a batch from one source and can view their own uploads and progress.
 - **Admin** assigns an eligible reviewer by category. This can happen while extraction is still running. Once a version is submitted, the admin compares it with the PDF and approves, rejects or returns it with an optional note.
 - **Reviewer** sees assigned invoices. Each edit that changes data creates a new version. An unchanged save preserves the current version. A stale edit returns HTTP 409 so the reviewer can reload before saving.
 
-The React client lives separately. For cloud uploads it opens the provider picker and sends the selected PDF bytes to the API. Provider access tokens stay in the browser.
+**Example** A reviewer corrects the tax amount on V1 and saves V2. The admin sends V2 back with a note about a missing line. The reviewer adds the line, saves V3 and resubmits it. The approval records V3. V1 and V2 remain available through the version history.
+
+The React client lives separately. Local uploads use the file input. Google Drive and OneDrive require browser picker configuration and provider authorization. The browser downloads each selected PDF and uploads its bytes to the API. Provider tokens stay in the browser. Check `GET /api/cloud-sources` before enabling either picker.
 
 ## Run locally
 
@@ -87,6 +105,26 @@ Sign in with `POST /api/auth/login`. Send the returned token as `Authorization: 
 
 Each batch accepts up to **100 PDFs**, up to **10 MB per file**. Use `GET /api/cloud-sources` to check picker configuration. The [provider guide](docs/PROVIDER_SETUP_GOOGLE_DRIVE_ONEDRIVE.md) covers OAuth registration, browser settings and troubleshooting.
 
+### Try a local batch
+
+Use a disposable vendor account, put its short-lived bearer token in the shell variable `ACCESS_TOKEN` and keep it out of logs. The following commands use the local API and a synthetic PDF.
+
+```sh
+API=http://127.0.0.1:8088/api
+curl -fsS -X POST "$API/batches" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"source":"LOCAL","label":"Demo batch"}'
+
+# Use the id returned above.
+BATCH_ID=42
+curl -fsS "$API/batches/$BATCH_ID/files" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -F "file=@demo.pdf"
+curl -fsS -X POST "$API/batches/$BATCH_ID/close" \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS "$API/batches/$BATCH_ID" -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
 ## Queue and rate limits
 
 The worker claims the oldest eligible job by acceptance time and invoice ID. PostgreSQL locks the job and records the quota reservation in a short transaction. The transaction finishes before Gemini receives the PDF. A separate transaction saves the result or schedules a retry.
@@ -103,7 +141,7 @@ At 10 RPM, calls start at least six seconds apart. Allow about ten minutes or lo
 
 1. Check `GET /api/admin/queue/status` as an admin. Read `workerState`, `idleReason`, `resumeAt` and `lastExtractionError`.
 2. Check `automaticExtraction` on the batch. New clients omit the legacy `freeTierProcessingConsent` field. An explicit false still places a batch on hold. The upgrade preserves historical opt-outs.
-3. A 429 response defers work without spending the invoice retry allowance. A daily quota pause resets at midnight Pacific time. The worker recovers stale claims after ten minutes while the service is running.
+3. An HTTP 429 response defers work without spending the invoice retry allowance. A daily quota pause resets at midnight Pacific time. The worker recovers stale claims after ten minutes while the service is running.
 
 ## Tests and deployment
 
@@ -114,7 +152,9 @@ At 10 RPM, calls start at least six seconds apart. Allow about ten minutes or lo
 docker build -t invoice-process:local .
 ```
 
-The PostgreSQL tests use generated PDFs, a mocked extractor and temporary document storage. The bulk test advances a simulated clock. The [CI workflow](.github/workflows/backend.yml) also checks the SQL upgrade and builds the Docker image.
+The PostgreSQL tests use generated PDFs, a mocked extractor and temporary document storage. The bulk test advances a simulated clock. The [CI workflow](.github/workflows/backend.yml) runs on pushes and pull requests. It runs the API and PostgreSQL tests, checks that running the migration twice preserves earlier batch choices, and builds the Docker image without publishing it.
+
+**Release order** — verify the branch in CI, create a recovery branch in Neon, rehearse the migration, apply the reviewed SQL and then promote the tested revision to `main`. Render starts a deployment on each code push to `main`. Verify health, startup logs, private storage and queue counts after rollout.
 
 For deployment, follow [Render and Neon](docs/RENDER_DEPLOYMENT.md). The [bootstrap schema](docs/sql/invoice-process-bootstrap-schema.sql) is for empty databases. Existing workflow databases use [automatic-extraction.sql](docs/sql/automatic-extraction.sql). Keep both the database and the original PDFs recoverable.
 
